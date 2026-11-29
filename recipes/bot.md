@@ -139,7 +139,8 @@ A webhook bot:
      starts. `push_unregister` removes the webhook.
    - Server: which accounts may register a `webhook` is server policy
      ([§4.9.1](../PROTOCOL.md#491-registration)). Allow it for bots and
-     federation links, and refuse it for other accounts.
+     federation links, and refuse it for other accounts as `denied`
+     ([§1.1](../PROTOCOL.md#11-envelope-and-replies)).
    - Server: a `webhook` registration needs no renewal, unlike Web Push
      ([§4.9.3](../PROTOCOL.md#493-web-push)). Rules that sign out idle
      accounts also need to leave a bot that is called rarely alone.
@@ -166,6 +167,8 @@ A webhook bot:
    - Server: try the verification again a few times, such as on the
      schedule of a call's retries. After the last try fails, `state` is
      `"failing"`, and `error` says why.
+   - Server: don't keep the records that match before the URL passes. The
+     first call then has no `since`, and the bot catches up (step 14).
    - The verification also stops an owner from aiming the server's calls at
      a URL that is not a bot
      ([§5.5](../PROTOCOL.md#55-network-privacy-and-server-requests)).
@@ -192,6 +195,15 @@ A webhook bot:
       broadcast. So a bot can be a daemon while it is connected, and a
       webhook bot while it is not.
     - Choosing whom to call needs no storage reads in the common case.
+    - `mute` and `dnd` don't apply to a webhook. They silence Web Push only
+      ([§4.9.3](../PROTOCOL.md#493-web-push)). A bot that wants fewer calls
+      changes its `wake`.
+    - Send the `rooms`, the `users`, and each `reply_to` as they are when the
+      server sends the call. The bot merges later records over them as any
+      record ([§2.3](../PROTOCOL.md#23-records-and-replay)).
+    - When one call carries several snapshots of a message, such as the
+      message and its edit, its `wake` entry holds the scopes that any of
+      them matched.
     - Limit calls for each bot and for the whole server, each day, such as
       10,000 for each bot. After the server skips calls for a limit, the
       next call says how many in `skipped`, as Slack's `app_rate_limited`
@@ -260,6 +272,8 @@ A webhook bot:
     - The server deduplicates the frames as any request. So a retried call
       that gets the same answer posts once.
     - Server: limit how many frames one response runs, such as 10.
+    - Server: also skip lines that hold only whitespace, such as from `\r\n`
+      line ends.
 13. A bot that needs more connects back for a short time: for example
     `auth`, then `history` for the thread or the message that was replied
     to, then `message`, then close
