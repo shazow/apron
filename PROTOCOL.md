@@ -90,7 +90,8 @@ Transport and frames:
   and [§6.2.3](https://www.rfc-editor.org/rfc/rfc3986#section-6.2.3)), and
   never by its `title` or `avatar` ([§3.1](#31-server-frame)).
 - A **frame** is one JSON object: one WebSocket text message, or one line on
-  a byte-stream transport such as TCP or stdio (newline-delimited JSON).
+  a byte-stream transport such as TCP or stdio (newline-delimited JSON,
+  skipping empty lines).
 - Frames use the shape of [JSON-RPC 2.0](https://www.jsonrpc.org/specification)
   requests, responses, and notifications (`method`, `params`, `id`, `result`,
   `error`). They omit the `"jsonrpc": "2.0"` key, and every `id` is a string.
@@ -2223,10 +2224,6 @@ public configuration. Each configuration carries `wake`, a non-empty list of
 the wake scopes that the server supports for the kind. If `server.push` is
 present, the server accepts `push_register` and `push_unregister`.
 
-- Servers MAY also send `server.push.wake` and `server.push.webpush.key` as in
-  version 10, for clients of earlier versions. Clients MAY read both from a
-  server whose `apron` is below 11, and ignore them from other servers.
-
 ```jsonc
 // <- the server frame offers webpush and webhook
 {
@@ -2251,9 +2248,9 @@ present, the server accepts `push_register` and `push_unregister`.
 
 #### 4.9.1 Registration
 
-- `kind` is a key of `server.push` other than `wake`. Fields other than `url`
-  and `wake` are specific to the kind. Third-party kinds
-  ([§4](#4-capabilities)) define their own delivery.
+- `kind` is a key of `server.push`. Fields other than `url` and `wake` are
+  specific to the kind. Third-party kinds ([§4](#4-capabilities)) define their
+  own delivery.
 - `url` is required. A registration belongs to the authenticated user and its
   `url`. It stays after the connection that made it closes.
 - A user has one registration for each `url`, of any kind. A registration
@@ -2440,7 +2437,7 @@ class Webhook {                 // params of a webhook call or verification
   since?: string;               // last_log_id or latest_log_id of an earlier call
   first_log_id?: string;        // "full": the bounds of the records, as in history (§4.3)
   last_log_id?: string;
-  latest_log_id?: string;       // "knock": the newest record that matched
+  latest_log_id?: string;       // "knock": the newest record that called the webhook
   token?: string;               // a short-lived bearer token for the account (§3.2.1)
   token_expires?: string;       // with token: when it stops working, as a log_id (§2.1)
   wake?: object;                // message_id: the scopes that the message matched
@@ -2474,8 +2471,8 @@ Registration:
   still retrying.
 - Registering again verifies the `url` again when `state` is `"verifying"` or
   `"failing"`.
-- `state` is `"failing"` once the server stops retrying a verification or a
-  call that fails.
+- `state` is `"failing"` from when the server stops retrying a verification
+  or a call that fails, until a verification passes or a call succeeds.
 - `"failing"` alone does not stop calls. Server policy decides whether and
   when the server stops calling a failing webhook.
 - `state` is `"paused"` while server policy stops the calls, such as when the
@@ -2522,7 +2519,8 @@ Responses:
 - A call succeeds when the `url` answers 2xx within 30 seconds. Any other
   outcome is a failure.
 - The body of a 2xx MAY hold frames, requests or notifications, one a line,
-  as on a byte-stream transport ([§1](#1-transport--framing)).
+  as on a byte-stream transport ([§1](#1-transport--framing)), regardless of
+  its `Content-Type`.
 - The server runs them in order as the account, and sends no results. It
   deduplicates requests as any request
   ([§1.2](#12-retries-and-deduplication)).

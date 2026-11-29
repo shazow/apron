@@ -378,33 +378,6 @@
       }
     },
     {
-      "name": "fields-for-version-10",
-      "valid": true,
-      "frame": {
-        "method": "server",
-        "params": {
-          "apron": 11,
-          "auth": [
-            "token"
-          ],
-          "push": {
-            "webpush": {
-              "vapid_key": "BNcR",
-              "key": "BNcR",
-              "wake": [
-                "mentions",
-                "replies"
-              ]
-            },
-            "wake": [
-              "mentions",
-              "replies"
-            ]
-          }
-        }
-      }
-    },
-    {
       "name": "webhook-without-signature-keys",
       "valid": false,
       "why": "server.push.webhook carries signature_keys",
@@ -426,7 +399,7 @@
       }
     },
     {
-      "name": "webpush-with-only-the-version-10-key",
+      "name": "webpush-without-vapid-key",
       "valid": false,
       "why": "server.push.webpush carries vapid_key",
       "frame": {
@@ -438,7 +411,6 @@
           ],
           "push": {
             "webpush": {
-              "key": "BNcR",
               "wake": [
                 "mentions"
               ]
@@ -520,7 +492,10 @@
               "room_id": "general",
               "from": {
                 "user_id": "alice",
-                "name": "Alice"
+                "name": "Alice",
+                "roles": [
+                  "admin"
+                ]
               },
               "reply_to": {
                 "message_id": "1724803100377",
@@ -528,7 +503,10 @@
                 "room_id": "general",
                 "from": {
                   "user_id": "bot_ada",
-                  "name": "Ada's bot"
+                  "name": "Ada's bot",
+                  "roles": [
+                    "bot"
+                  ]
                 },
                 "body": {
                   "text": "Sunny today, 21°C."
@@ -545,7 +523,10 @@
           "users": [
             {
               "user_id": "alice",
-              "name": "Alice"
+              "name": "Alice",
+              "roles": [
+                "admin"
+              ]
             }
           ]
         }

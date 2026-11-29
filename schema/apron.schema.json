@@ -527,17 +527,13 @@
           }
         },
         "push": {
-          "description": "Each push kind's configuration, with the non-empty list of wake scopes that the server supports for it (§4.9). A top-level wake list, and webpush.key, are for clients of earlier versions, as in version 10.",
+          "description": "Each push kind's configuration, with the non-empty list of wake scopes that the server supports for it (§4.9).",
           "type": "object",
           "properties": {
             "webpush": {
               "type": "object",
               "properties": {
                 "vapid_key": {
-                  "type": "string"
-                },
-                "key": {
-                  "description": "For clients of earlier versions: the value of vapid_key (§4.9).",
                   "type": "string"
                 },
                 "wake": {
@@ -582,28 +578,24 @@
                 "signature_keys",
                 "wake"
               ]
-            },
-            "wake": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
             }
           },
-          "additionalProperties": {
-            "type": "object",
-            "properties": {
-              "wake": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "minItems": 1
-              }
-            },
-            "required": [
-              "wake"
-            ]
+          "patternProperties": {
+            "^ext:": {
+              "type": "object",
+              "properties": {
+                "wake": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "minItems": 1
+                }
+              },
+              "required": [
+                "wake"
+              ]
+            }
           }
         },
         "ext": {
@@ -891,10 +883,7 @@
       "properties": {
         "kind": {
           "description": "A key of server.push (§4.9.1).",
-          "type": "string",
-          "not": {
-            "const": "wake"
-          }
+          "type": "string"
         },
         "url": {
           "type": "string"
