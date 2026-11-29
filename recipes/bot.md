@@ -127,9 +127,9 @@ A webhook bot:
      as edits and deletes, reactions, memberships, and room records. It also
      includes the bot's own records. Every platform that we looked at makes
      the full stream an opt-in.
-   - The bot needs no scope to hear that it joined or left a room. Those
-     changes always call the webhook, so the bot can greet a room once, as
-     [issue #139] asks.
+   - The bot needs no scope to hear that it joined or left a room. Its own
+     membership records always call the webhook, with the room in `joined`
+     or `left`. So the bot can greet a room once, as [issue #139] asks.
    - The default `format` is `full`. A `knock` call carries no records,
      `wake`, or room changes, for an account that reads them itself, as a
      [federation link](trusted_federation.md#draft-extension-extremote)
@@ -302,8 +302,7 @@ A webhook bot:
       ([question 3](#open-questions)).
 14. The bot catches up when it missed a call.
     - Remember where the last call ended: its `last_log_id`, or its
-      `latest_log_id` for a knock. A call that carries only `joined` or
-      `left` does not move it.
+      `latest_log_id` for a knock.
     - `since` is where the previous call ended. When it is absent, or is not
       where the bot last read, read `history` from there
       ([§4.3.5](../PROTOCOL.md#435-replay-and-recovery)). A gap in

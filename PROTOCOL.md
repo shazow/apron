@@ -2482,16 +2482,17 @@ Registration:
 
 Wake:
 
-- Changes to the account's rooms, which a call carries in `joined` and
-  `left`, always call the webhook.
+- A membership record that changes the account's own membership always
+  calls the webhook. The call carries the record's room in `joined` or
+  `left`.
 - Servers SHOULD NOT call while the account has a connection open.
 
 Calls:
 
 - A call is an HTTPS POST of one `webhook` notification, as
   `application/json`.
-- With the `format` `"full"`, a call carries the records that matched, in
-  `log_id` order. One call MAY carry several.
+- With the `format` `"full"`, a call carries the records that called the
+  webhook, in `log_id` order. One call MAY carry several.
 - With `"knock"`, a call carries no records, and none of `wake`, `rooms`,
   `joined`, `left`, and `users`. It covers every record that was committed
   before the server sent it.
@@ -2502,7 +2503,7 @@ Calls:
 - `since` is the `last_log_id` or `latest_log_id` of the previous call that
   carried one, also of a call that failed.
 - The server leaves `since` out of a call when it did not send records that
-  matched after the previous call, such as while the account had a
+  called the webhook after the previous call, such as while the account had a
   connection open.
 - When `since` is absent, or is not where the account last read, the account
   reads `history` from its place ([§4.3.5](#435-replay-and-recovery)).
