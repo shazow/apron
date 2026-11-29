@@ -2434,13 +2434,13 @@ class Webhook {                 // params of a webhook call or verification
   server: string;               // the server address that the registration was made on (§1)
   you: User;                    // the account, as `you` after auth (§3.2)
   attempt?: number;             // a call: 1, then 2 and up on each retry
-  since?: string;               // last_log_id or latest_log_id of an earlier call
+  since?: string;               // last_log_id or latest_log_id of the previous call
   first_log_id?: string;        // "full": the bounds of the records, as in history (§4.3)
   last_log_id?: string;
   latest_log_id?: string;       // "knock": the newest record that called the webhook
   token?: string;               // a short-lived bearer token for the account (§3.2.1)
   token_expires?: string;       // with token: when it stops working, as a log_id (§2.1)
-  wake?: object;                // message_id: the scopes that the message matched
+  wake?: object;                // message_id: the wake scopes that matched, other than "records"
   skipped?: number;             // calls left out for a limit since the previous call
 
   messages?: Message[];         // records, split by kind as in a history result (§4.3)
@@ -2499,8 +2499,11 @@ Calls:
   ([§3.5.4](#354-references)).
 - The user objects of a call carry their `roles` ([§3.3.4](#334-roles)), each
   record's `from` included.
-- `since` is the `last_log_id` or `latest_log_id` of the last earlier call
-  that carried one.
+- `since` is the `last_log_id` or `latest_log_id` of the previous call that
+  carried one, also of a call that failed.
+- The server leaves `since` out of a call when it did not send records that
+  matched after the previous call, such as while the account had a
+  connection open.
 - When `since` is absent, or is not where the account last read, the account
   reads `history` from its place ([§4.3.5](#435-replay-and-recovery)).
 - `token` (optional) is a short-lived bearer token for the account. The

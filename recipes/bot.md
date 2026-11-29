@@ -176,12 +176,12 @@ A webhook bot:
       as it parses a `history` result.
     - `server` and `you`, which say whom the call is for. So one URL can
       serve several servers and bots.
-    - `wake`, the scopes that each new message matched. The server knows who
-      wrote the message that was replied to, so the bot does not have to
-      remember the IDs of its own messages.
+    - `wake`, the scopes other than `records` that each new message matched.
+      The server knows who wrote the message that was replied to, so the bot
+      does not have to remember the IDs of its own messages.
     - the `users`, the `rooms`, and each `reply_to` as a full snapshot.
-      Every user object carries its `roles`, each record's `from` included. The bot then needs no `room_list` or `history` in the
-      common case.
+      Every user object carries its `roles`, each record's `from` included.
+      The bot then needs no `room_list` or `history` in the common case.
     - `attempt`, `since`, and `token`, which other steps use.
 
     Advice for the server:
@@ -208,6 +208,10 @@ A webhook bot:
 11. The bot checks the call, and acknowledges it.
     - Check the signature with the `signature_keys` of the server that
       `server` refers to, and only those.
+    - Test the check with the example call of
+      [§4.9.4](../PROTOCOL.md#494-webhook), with its body exactly as shown.
+      It verifies with the key in `signature_keys` of the §4.9 example, and
+      the example's `endpoint_id`, `wh_4f2kQ9xT`.
     - Refuse a `webhook-timestamp` more than 5 minutes from the bot's clock.
     - Drop a call whose `webhook-id` the bot has seen. A retry keeps its
       `webhook-id`.
@@ -291,6 +295,9 @@ A webhook bot:
       ([§4.3.5](../PROTOCOL.md#435-replay-and-recovery)). A gap in
       `log_id`s cannot show a missed call, because `log_id`s are one
       sequence for the whole server ([§2.1](../PROTOCOL.md#21-log_id)).
+    - Records that match while the bot is connected come to it as broadcasts
+      on that connection, not in a call. So the next call has no `since`, and
+      the bot catches up with `history`.
     - In a catch-up, pick out the messages that are meant for the bot, as a
       daemon does (step 2).
     - Apron bots can read history, unlike Telegram bots. So a server can
