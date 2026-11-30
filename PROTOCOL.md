@@ -2431,8 +2431,8 @@ Delivery:
   ([RFC 8291](https://www.rfc-editor.org/rfc/rfc8291)), and sign with the
   private key for `vapid_key`.
 - Servers send `TTL` and `Urgency` headers with every push. `Urgency` is
-  `normal` for a push whose message matches only `joined`, and `high` for all
-  others.
+  `normal` for a push whose message matches no trigger of the registration
+  other than `joined`, and `high` for all others.
 - Servers send no push for a message that `mute` or a chosen `dnd`
   ([§4.5.1](#451-values)) silences.
 - A server that offers `webpush` SHOULD advertise `status`
@@ -2502,7 +2502,7 @@ Host: bot.example
 Content-Type: application/json
 webhook-id: msg_1724803200042_4f2kQ9xT
 webhook-timestamp: 1724803201
-webhook-signature: v2a,A12esjB2Bg7LPu8UER0FtLHYb9TP1w9L/uNWM4cUDSZQmgaToAhdwwP+JAwfzYe3F4tTLObGVABQ4IVuxXKyCQ==
+webhook-signature: v2a,I13si62/sZBqNgseDqmfR4TyJBxrE1mnJfzKr+C2iplSQmoN3T+wFnMFO8+ZL+voRPh8JjsuA+QMiAHSCW3wBw==
 
 {
   "method": "webhook", "params": {
@@ -2511,7 +2511,7 @@ webhook-signature: v2a,A12esjB2Bg7LPu8UER0FtLHYb9TP1w9L/uNWM4cUDSZQmgaToAhdwwP+J
     "attempt": 1, "since": "1724803100377",
     "first_log_id": "1724803200042", "last_log_id": "1724803200042",
     "token": "apron_webhook_…", "token_expires": "1724804101000",
-    "matches": [{"message_id": "1724803200042", "triggers": ["mentions", "replies", "joined"]}],
+    "matches": [{"message_id": "1724803200042", "triggers": ["mentions", "replies", "joined", "records"]}],
     "messages": [
       {
         "message_id": "1724803200042", "log_id": "1724803200042", "room_id": "general",

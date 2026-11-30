@@ -529,7 +529,8 @@
               "triggers": [
                 "mentions",
                 "replies",
-                "joined"
+                "joined",
+                "records"
               ]
             }
           ]
