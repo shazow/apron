@@ -158,7 +158,7 @@ A server MAY ignore a request method sent without an `id`. It MAY ignore the
 
 A notification:
 
-```json
+```jsonc
 {"method": "user", "params": {"new": {"user_id": "guest_1234", "name": "Ada L"}}}
 ```
 
@@ -178,7 +178,7 @@ class Error {
 }
 ```
 
-```json
+```jsonc
 {"id": "c42", "error": {"code": -32601, "message": "Unsupported method"}}
 {"id": "c43", "error": {"code": -32002, "message": "Too Many Requests", "data": {"retry_after": 30}}}
 ```
@@ -217,7 +217,7 @@ notification never gets an error reply.
 An error that is not a reply to a request has no `id`. The server MAY close
 the connection after it sends one:
 
-```json
+```jsonc
 {"error": {"code": -32002, "message": "Server at capacity", "data": {"retry_after": 30}}}
 ```
 
@@ -349,7 +349,7 @@ immediately. The client does not send a hello first. If `apron` differs from
 the client's version, the client SHOULD warn its user that some features may
 not work, and continue as well as it can.
 
-```json
+```jsonc
 {
   "method": "server", "params": {
     "apron": 11,
@@ -533,7 +533,7 @@ class User {
 
 Every message carries its author in `from`:
 
-```json
+```jsonc
 "from": {"user_id": "alice", "name": "Alice"}
 ```
 
@@ -805,7 +805,7 @@ authoritative **snapshot** at one log position.
 A message lists the users that it mentions in `body.mentions`. Usually its
 `body.text` also shows each one ([Appendix A.3](#a3-prefixes-in-text)):
 
-```json
+```jsonc
 "body": {
   "text": "@guest_1234 can you check `@property` in https://example.com/@bob?",
   "format": "markdown",
@@ -1038,7 +1038,7 @@ Lets users find, join, and create rooms and threads. It adds the requests
 A **room record** describes one room, as `room_list`, `room_update`, and
 `history` carry it:
 
-```json
+```jsonc
 {
   "room_id": "general", "log_id": "1724800000000", "title": "General",
   "description": "Ops chatter: deploys, alerts, *incidents*.",
@@ -1913,7 +1913,7 @@ class Embed {
 Clients render an unknown kind from `og`, or else as the fallback card
 ([§3.5.2](#352-rendering)).
 
-```json
+```jsonc
 "embeds": [
   {"embed_id": "embed_1240", "kind": "upload", "title": "report.pdf", "url": "https://chat.example/f/Qm7xk2…"},
   {"embed_id": "embed_1241", "kind": "iframe", "url": "https://backend:8443/term/abc", "height": 300},
@@ -1939,7 +1939,7 @@ Any embed MAY carry `og`, an [OpenGraph](https://ogp.me/) description of its
 content as JSON. Property names drop the `og:` prefix. Structured properties
 are nested: `og:image:width` becomes `image.width`.
 
-```json
+```jsonc
 "og": {
   "title": "before.png",
   "image": {"url": "https://chat.example/f/Zr8Tq1…/thumb", "type": "image/webp", "width": 320, "height": 180, "alt": "Dashboard before the fix"}
@@ -2419,9 +2419,9 @@ Registration:
 - `url` is the subscription endpoint. `subscription_keys` is its `keys`, as in
   `PushSubscription.toJSON()`: `p256dh` and `auth` in unpadded base64url.
   Clients copy it unchanged.
-- `push_id` (optional) is 1 to 64 characters from `A-Z a-z 0-9 - _`. Clients
-  choose one for each server and account. It is an opaque value that shows
-  neither the server nor the account.
+- `push_id` (optional) is an opaque string of 1 to 64 ASCII letters, digits,
+  `-`, and `_`. Clients choose one for each server and account, and derive it
+  from neither (the push service sees it).
 - Clients SHOULD register on each connection. Servers MAY drop a registration
   that the client did not renew within a server-defined period.
 
@@ -2464,7 +2464,7 @@ class PushPayload {
   `message_id`. A later notification for the same pair replaces the earlier
   one, from a push or from the client's own connection.
 
-```json
+```jsonc
 {
   "push_id": "t65S5XBst9bSDpjJ", "unread": 2,
   "message": {
@@ -2532,7 +2532,7 @@ webhook-signature: v2a,I13si62/sZBqNgseDqmfR4TyJBxrE1mnJfzKr+C2iplSQmoN3T+wFnMFO
 
 An error call, after a response in which two requests failed:
 
-```json
+```jsonc
 {
   "method": "webhook", "params": {
     "server": "wss://chat.example/ws",
@@ -3042,7 +3042,7 @@ Keeps the `ext` that clients write on users, messages, and rooms, and merges it
 as below. `ext` is an object whose keys are extension names without the `ext:`
 prefix ([§4](#4-capabilities)), such as `irc`:
 
-```json
+```jsonc
 "ext": {"irc": {"network": "libera", "channel": "#ops", "nick": "ada_", "msgid": "a1b2c3"}}
 ```
 
@@ -3707,7 +3707,7 @@ aggregator that proxies backends. This envelope is outside the core protocol.
 A mux endpoint wraps every core frame in an envelope with an opaque
 connection ID:
 
-```json
+```jsonc
 {"conn_id": "b1", "frame": {"method": "message", "id": "c3", "params": {"room_id": "general", "body": {}}}}
 ```
 
