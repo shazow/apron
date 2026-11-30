@@ -2423,7 +2423,7 @@ webhook-signature: v2a,8+CoxNutM2GFI9/SzzUTFWSM/4S/4CnU8T/rgQ3EBXEYeDgUfMcv+rEJt
 
 ```ts
 class WebhookConfig {           // server.push.webhook
-  signature_keys: string[];     // the server's Ed25519 public keys: "whpk_" and the base64 of the raw 32 bytes
+  signature_keys: string[];     // the server's Ed25519 public keys, newest first: "whpk_" and the base64 of the raw 32 bytes
   wake: string[];               // the scopes that the server supports (§4.9.2)
   format?: string[] = ["full"]; // the formats that the server offers: "full", "knock"
 }
@@ -2445,7 +2445,7 @@ class Webhook {                 // params of a webhook call or verification
   latest_log_id?: string;       // "knock": the newest record that called the webhook
   token?: string;               // a short-lived bearer token for the account (§3.2.1)
   token_expires?: string;       // with token: when it stops working, as a log_id (§2.1)
-  wake?: object;                // message_id: the wake scopes that matched, other than "records"
+  wake?: object;                // message_id: the registration's scopes that the message matched, other than "records"
   skipped?: number;             // calls left out for a limit since the previous call
 
   messages?: Message[];         // records, split by kind as in a history result (§4.3)
@@ -2490,12 +2490,11 @@ Wake:
 - A membership record that changes the account's own membership always
   calls the webhook. The call carries the record's room in `joined` or
   `left`.
-- Servers SHOULD NOT call while the account has a connection open.
 
 Calls:
 
-- A call is an HTTPS POST of one `webhook` notification, as
-  `application/json`.
+- A call is an HTTPS POST of one `webhook` notification frame
+  ([§1](#1-transport--framing)), as `application/json`.
 - With the `format` `"full"`, a call carries the records that called the
   webhook, in `log_id` order. One call MAY carry several.
 - With `"knock"`, a call carries no records, and none of `wake`, `rooms`,
@@ -2508,9 +2507,8 @@ Calls:
 - `since` is the `last_log_id` or `latest_log_id` of the previous call that
   carried one, also of a call that failed.
 - The server leaves `since` out of a call when it did not send records that
-  called the webhook after the previous call, such as while the account had a
-  connection open.
-- When `since` is absent, or is not where the account last read, the account
+  called the webhook after the previous call.
+- When `since` is absent, or is past where the account last read, the account
   reads `history` from its place ([§4.3.5](#435-replay-and-recovery)).
 - `token` (optional) is a short-lived bearer token for the account. The
   account MAY sign in with it ([§3.2.1](#321-bearer-tokens)) until
