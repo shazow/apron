@@ -171,7 +171,8 @@ A webhook bot:
      retrying. So a bot that missed the first one registers again.
    - Server: try the verification again a few times, such as on the
      schedule of a call's retries. After the last try fails, `state` is
-     `"failing"`, and `error` says why.
+     `"failing"`, and `reason` says why, such as `verification: no answer
+     within 30 seconds`.
    - Server: don't keep the records that match before the URL passes. The
      first call then has no `since`, and the bot catches up (step 14).
    - The verification also stops an owner from aiming the server's calls at
@@ -275,9 +276,13 @@ A webhook bot:
       with at least 1,000 calls an hour.
     - The bot or its owner sees the webhook's `state` by registering again
       with the same `url`. While the webhook is `"failing"`, that sends a new
-      verification, and the result says `"failing"` until it passes. `error`
-      says what failed last, with any `state`, as Telegram's
-      `getWebhookInfo` does.
+      verification, and the result says `"failing"` until it passes.
+      `reason` says what failed, such as `call: HTTP 503 from the URL`, as
+      Telegram's `getWebhookInfo` does. It comes only while something is
+      wrong, so a webhook that is `"on"` has none.
+    - Server: write `reason` as what failed, `verification` or `call`, then
+      `: ` and why, so that a program can split it. Messages for people,
+      such as the answer to `/webhook`, read as prose.
     - Server: when the bot registers again, or passes a verification, send
       a call that waits for a retry at once. A bot that restarts then gets
       its calls without waiting minutes for the next retry.

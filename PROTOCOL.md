@@ -2447,7 +2447,7 @@ class WebhookRegistration {     // push_register params and result, besides kind
   format?: string = "full";     // params: one of server.push.webhook.format
   endpoint_id?: string;         // result: the endpoint ID of the signatures
   state?: string;               // result: "verifying", "on", "paused", or "failing"
-  error?: string;               // result, with any state: the last failure
+  reason?: string;              // result: why the latest verification or call failed
 }
 
 class Webhook {                 // params of a webhook call or verification
@@ -2499,8 +2499,11 @@ Registration:
   when the server stops calling a failing webhook.
 - `state` is `"paused"` while server policy stops the calls, such as when the
   account's owner pauses them.
-- `error` (optional) says why the last verification, call, or frame in a
-  response failed. It MAY come with any `state`.
+- `reason` (optional) says why the latest verification or call failed. It
+  comes only while `state` is `"verifying"` or `"failing"`, or `"paused"`
+  when the server paused the calls because they failed.
+- Suggested convention: `reason` starts with what failed, `verification` or
+  `call`, then `: ` and why, such as `"call: HTTP 503 from the URL"`.
 
 Wake:
 

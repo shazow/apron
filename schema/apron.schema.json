@@ -1200,8 +1200,8 @@
             "failing"
           ]
         },
-        "error": {
-          "description": "The last failure, with any state (§4.9.4).",
+        "reason": {
+          "description": "Why the latest verification or call failed, while verifying, failing, or paused because calls failed (§4.9.4).",
           "type": "string"
         }
       },
