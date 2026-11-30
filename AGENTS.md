@@ -73,6 +73,11 @@ fixtures, or implementations from it.
   the same way, one level into its keys.
 - A method is a request when its sender needs the reply; otherwise it is a
   notification.
+- Before adding a field, check whether its name already holds another kind
+  of value elsewhere, such as a list in one object and a single value in
+  another. Code that reads `x.name` from different objects would then get
+  different shapes. Prefer a distinct name, most of all for the fields of
+  records, results, and payloads.
 - "Server policy" notes stay only when they're brief and point somewhere
   useful, such as a suggested convention.
 
