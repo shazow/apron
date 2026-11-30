@@ -53,6 +53,10 @@ fixtures, or implementations from it.
 - Don't use "names" as a verb. A field "refers to" what it points at, and
   "defines" what it specifies.
 - Requirements use capitalized key words. Lowercase "must" is not a rule.
+- Negate the verb, not its object: "the server does not send a push" or
+  "MUST NOT send", not "the server sends no push". A condition MAY still use
+  "no" or "none" where that reads clearest, such as "a list with none that
+  the server supports".
 
 ### Rules
 

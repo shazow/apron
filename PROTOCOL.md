@@ -1257,7 +1257,7 @@ class Membership {              // a membership record
   in `room_update` `joined`. They update it from the memberships that they
   receive, live and in history.
 - A server MAY keep some memberships outside the log, such as for temporary
-  guests. It then sends no membership records for them, and ignores
+  guests. It then does not send membership records for them, and ignores
   `latest_log_id` in `room_list` ([§4.2.1](#421-listing)).
 - Joins and leaves are membership records, not `user` notifications
   ([§3.3](#33-identity)).
@@ -2393,7 +2393,7 @@ push or a webhook call. The result reports how deliveries go:
 - Without `triggers`, the server uses its default triggers. These SHOULD be
   `mentions` and `replies`, and also `private` for a `webhook`, where
   advertised.
-- A user's own messages match no trigger other than `records`.
+- Of the triggers, only `records` matches a user's own messages.
 - Servers do not push transient notices ([§3.5.3](#353-delivery)). Server
   policy decides other rules for pushes, such as rate limits.
 
@@ -2419,9 +2419,9 @@ Registration:
 - `url` is the subscription endpoint. `subscription_keys` is its `keys`, as in
   `PushSubscription.toJSON()`: `p256dh` and `auth` in unpadded base64url.
   Clients copy it unchanged.
-- `push_id` (optional) is an opaque string of 1 to 64 ASCII letters, digits,
-  `-`, and `_`. Clients choose one for each server and account, and derive it
-  from neither (the push service sees it).
+- `push_id` (optional) is an opaque string of 1 to 64 characters from
+  `[A-Za-z0-9_-]`. Clients choose one for each server and account, and derive
+  it from neither (the push service sees it).
 - Clients SHOULD register on each connection. Servers MAY drop a registration
   that the client did not renew within a server-defined period.
 
@@ -2431,9 +2431,9 @@ Delivery:
   ([RFC 8291](https://www.rfc-editor.org/rfc/rfc8291)), and sign with the
   private key for `vapid_key`.
 - Servers send `TTL` and `Urgency` headers with every push. `Urgency` is
-  `normal` for a push whose message matches no trigger of the registration
-  other than `joined`, and `high` for all others.
-- Servers send no push for a message that `mute` or a chosen `dnd`
+  `normal` for a push whose message matches only `joined` among the
+  registration's triggers, and `high` for all others.
+- Servers do not push a message that `mute` or a chosen `dnd`
   ([§4.5.1](#451-values)) silences.
 - A server that offers `webpush` SHOULD advertise `status`
   ([§4.5](#45-status)).
@@ -2585,7 +2585,7 @@ class Webhook {                 // params of a webhook call or verification
 Registration:
 
 - The server chooses an `endpoint_id` for each registration. It is unique
-  among the server's webhooks, and has no `.`.
+  among the server's webhooks, and does not contain `.`.
 - Registering a `webhook` again with the same `url` keeps the `endpoint_id`.
 - Before its first call to a `url`, the server MUST verify the `url` with the
   [endpoint verification](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/extensions/endpoint-verification.md)
@@ -2635,8 +2635,8 @@ Calls:
   account MAY sign in with it ([§3.2.1](#321-bearer-tokens)) until
   `token_expires`, such as to answer the call. It does not replace any
   existing long-lived tokens.
-- An `auth` with the call's `token` returns no `token`. Servers MAY close a
-  connection that signed in with it after `token_expires`.
+- An `auth` with the call's `token` does not return a `token`. Servers MAY
+  close a connection that signed in with it after `token_expires`.
 - The call's `token` SHOULD allow at least `message`, `reactions`,
   `activity`, `history`, and `room_leave` in the account's rooms and in the
   rooms that the call lists in `rooms`. It SHOULD also allow `room_list` and
@@ -2644,7 +2644,7 @@ Calls:
 - The server signs each call and each verification with the Standard Webhooks
   scheme `v2a` (Ed25519), and `endpoint_id` as the endpoint ID. While its
   `signature_keys` change, it signs with each of them.
-- `webhook-id` is the same on each retry of a call, and has no `.`.
+- `webhook-id` is the same on each retry of a call, and does not contain `.`.
 
 Responses:
 
@@ -2656,7 +2656,8 @@ Responses:
 - Servers MUST allow at least two frames in a response, and at least two for
   each message that the call carries.
 - The server runs the frames in order as the account, up to the number that
-  it allows, and sends no results. It refuses each request past that number.
+  it allows, and does not send results. It refuses each request past that
+  number.
 - The server skips a line that is not a frame.
 - If the call carried a `token`, the frames can do only what the `token`
   allows.
