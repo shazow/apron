@@ -482,7 +482,8 @@
           "wake": {
             "1724803200042": [
               "mentions",
-              "replies"
+              "replies",
+              "joined"
             ]
           },
           "messages": [
@@ -544,7 +545,13 @@
             "name": "b.example"
           },
           "attempt": 2,
-          "latest_log_id": "1724803600000"
+          "latest_log_id": "1724803600000",
+          "rooms": [
+            {
+              "room_id": "general",
+              "latest_log_id": "1724803600000"
+            }
+          ]
         }
       }
     },
@@ -566,9 +573,51 @@
       }
     },
     {
+      "name": "error-call",
+      "valid": true,
+      "frame": {
+        "method": "webhook",
+        "params": {
+          "server": "wss://chat.example/ws",
+          "you": {
+            "user_id": "bot_ada",
+            "name": "Ada's bot",
+            "roles": [
+              "bot"
+            ]
+          },
+          "errors": [
+            {
+              "id": "x1",
+              "error": {
+                "code": -32001,
+                "message": "room_set: not allowed with a webhook token"
+              }
+            },
+            {
+              "id": "a-1724803200077",
+              "error": {
+                "code": -32002,
+                "message": "Posting limit reached",
+                "data": {
+                  "retry_after": 40
+                }
+              }
+            },
+            {
+              "error": {
+                "code": -32700,
+                "message": "response: line 3 is not a frame"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "name": "knock-with-wake",
       "valid": false,
-      "why": "a knock call carries no wake, joined, or left",
+      "why": "a knock call carries only the fields that both formats share",
       "frame": {
         "method": "webhook",
         "params": {
@@ -599,6 +648,65 @@
           },
           "attempt": 1,
           "token": "apron_webhook_1"
+        }
+      }
+    },
+    {
+      "name": "knock-room-with-title",
+      "valid": false,
+      "why": "a knock's rooms carry only room_id and latest_log_id",
+      "frame": {
+        "method": "webhook",
+        "params": {
+          "server": "wss://a.example/ws",
+          "you": {
+            "user_id": "link_b"
+          },
+          "attempt": 1,
+          "latest_log_id": "1724803600000",
+          "rooms": [
+            {
+              "room_id": "general",
+              "latest_log_id": "1724803600000",
+              "title": "General"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "error-call-with-records",
+      "valid": false,
+      "why": "an error call carries only server, you, and errors",
+      "frame": {
+        "method": "webhook",
+        "params": {
+          "server": "wss://chat.example/ws",
+          "you": {
+            "user_id": "bot_ada"
+          },
+          "errors": [
+            {
+              "id": "x1",
+              "error": {
+                "code": -32001,
+                "message": "room_set: not allowed with a webhook token"
+              }
+            }
+          ],
+          "messages": [
+            {
+              "message_id": "1724803200042",
+              "log_id": "1724803200042",
+              "room_id": "general",
+              "from": {
+                "user_id": "alice"
+              },
+              "body": {
+                "text": "hi"
+              }
+            }
+          ]
         }
       }
     }

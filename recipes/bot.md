@@ -131,10 +131,11 @@ A webhook bot:
    - The bot needs no scope to hear that it joined or left a room. Its own
      membership records always call the webhook, with the room in `joined`
      or `left`. So the bot can greet a room once, as [issue #139] asks.
-   - The default `format` is `full`. A `knock` call carries no records,
-     `wake`, or room changes, for an account that reads them itself, as a
+   - The default `format` is `full`. A `knock` call carries only the rooms
+     with new records, for an account that reads them itself, as a
      [federation link](trusted_federation.md#draft-extension-extremote)
-     does.
+     does. The account reads `history` for each room in `rooms`, which also
+     reaches public rooms that it has not joined.
    - Registering again with the same `url` keeps the `endpoint_id`, and
      returns the current `state`. So the bot can register each time that it
      starts. `push_unregister` removes the webhook.
@@ -183,13 +184,14 @@ A webhook bot:
       as it parses a `history` result.
     - `server` and `you`, which say whom the call is for. So one URL can
       serve several servers and bots.
-    - `wake`, the scopes of the registration other than `records` that each
-      new message matched.
-      The server knows who wrote the message that was replied to, so the bot
-      does not have to remember the IDs of its own messages.
-    - the `users`, the `rooms`, and each `reply_to` as a full snapshot.
-      Every user object carries its `roles`, each record's `from` included.
-      The bot then needs no `room_list` or `history` in the common case.
+    - `wake`, each wake scope under which a message would wake the bot,
+      whether or not the bot registered it. The server knows who wrote the
+      message that was replied to, so the bot does not have to remember the
+      IDs of its own messages.
+    - the `rooms`, each `reply_to` as a full snapshot, and the `users` as
+      complete objects, with their `roles`. Each record's `from` is as
+      recorded, so read the `roles` from `users`. The bot then needs no
+      `room_list` or `history` in the common case.
     - `attempt`, `since`, and `token`, which other steps use.
 
     Advice for the server:
@@ -248,11 +250,11 @@ A webhook bot:
       were new. The request `id`s that the bot makes from the messages
       (step 3) post each answer once. Keep the `webhook-id`s only for work
       outside Apron, such as a call to a paid API.
-    - Answer only the messages in `wake`. Apply the other records as any
-      record ([§2.3](../PROTOCOL.md#23-records-and-replay)).
-    - `wake` holds only the scopes that the bot registered. With `joined`, a
-      mention of the bot shows as `joined`. So check the message itself to
-      tell whether it is meant for the bot (step 2).
+    - Answer the messages whose `wake` lists a scope that the bot answers,
+      such as `mentions`, `replies`, or `private`. Apply the other records
+      as any record ([§2.3](../PROTOCOL.md#23-records-and-replay)).
+    - `joined` and `records` show on most messages in the bot's rooms. The
+      bot's own messages show only `records`.
     - A bot that answers in the response does its work first (step 12).
       Otherwise, answer `202` at once, and do the work after the answer,
       such as with `waitUntil` or a queue.
@@ -296,14 +298,23 @@ A webhook bot:
     - It saves a connection, and the 30 seconds bound what it costs the
       server.
     - The bot does its work before it answers, within the 30 seconds.
-    - The server sends no results. So the bot cannot learn whether a post
-      worked, as Telegram warns. A frame that fails, or that the call's
-      `token` does not allow, sets the webhook's `error`.
-    - The server deduplicates the frames as any request. So a retried call
-      that gets the same answer posts once.
-    - Server: run at least two frames for each message that the call
-      carries, such as a reaction and an answer. A call of 20 messages then
-      needs 40. The bot's usual limits still apply to each frame.
+    - The server sends no results. When a request fails, or a line is not
+      a frame, the server sends an error call right after: a `webhook` call
+      with `server`, `you`, and the error replies in `errors`. Each reply
+      carries the `id` of its request. Telegram, by contrast, reports
+      nothing.
+    - An error call has `errors`, and no `attempt` or records. Log the
+      `errors`, or tell the owner. Answer an error call with a bare `204`. The server ignores its response, and does not retry it.
+    - A bot that has to know whether a post worked connects back
+      (step 13), and reads the result.
+    - Requests are deduplicated as on a connection
+      ([§1.2](../PROTOCOL.md#12-retries-and-deduplication)). So a retried
+      call that gets the same response posts once.
+    - Servers run at least two frames for each message that the call
+      carries, such as a reaction and an answer. They refuse the requests
+      past their limit, and report them in the error call. A call of 20
+      messages runs at least 40. The bot's usual limits still apply to each
+      frame.
     - Server: also skip lines that hold only whitespace, such as from `\r\n`
       line ends.
 13. A bot that needs more connects back for a short time: for example
@@ -321,11 +332,12 @@ A webhook bot:
     - Server: tokens are opaque ([§3.2.1](../PROTOCOL.md#321-bearer-tokens)),
       so the call's token can be a signed token with an expiry and a prefix,
       and need no storage.
-    - Server: let the call's token sign in for 15 minutes, and only post,
-      react, show typing, list the bot's rooms, and read `history`, in the bot's rooms and in the
-      rooms of the messages that the call carries, or that a knock covers. So the bot can answer a
-      mention in a public room that it has not joined
-      ([§3.5.1](../PROTOCOL.md#351-creating)). Discord's
+    - Server: let the call's token sign in for 15 minutes. Allow what
+      [§4.9.4](../PROTOCOL.md#494-webhook) lists, and no more: post, react,
+      show typing, read `history`, and leave, in the bot's rooms and in the
+      rooms that the call lists in `rooms`, and list its rooms and read
+      `me`. So the bot can answer a mention in a public room that it has not
+      joined ([§3.5.1](../PROTOCOL.md#351-creating)). Discord's
       interaction token (15 minutes, follow-ups only) and Slack's
       `response_url` (30 minutes, 5 uses) are similar. A server can revoke
       it earlier, such as when the bot gets a new bearer token.
@@ -341,7 +353,8 @@ A webhook bot:
     - Remember where the bot last read: the `last_log_id` of the last call,
       or its `latest_log_id` for a knock, or further after a catch-up. Start
       from the greatest `latest_log_id` of the bot's rooms when it registers.
-    - `since` is where the previous call ended. When it is absent, or is past
+    - `since` is where the previous call with records ended. An error call
+      carries no records, and does not move it. When it is absent, or is past
       where the bot last read, read `history` from there
       ([§4.3.5](../PROTOCOL.md#435-replay-and-recovery)). A gap in
       `log_id`s cannot show a missed call, because `log_id`s are one

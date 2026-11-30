@@ -2168,7 +2168,8 @@
             "items": {
               "type": "string"
             }
-          }
+          },
+          "description": "message_id: the wake scopes that would wake the account for it"
         },
         "skipped": {
           "type": "integer",
@@ -2214,6 +2215,14 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/User"
+          },
+          "description": "The complete current objects of the users that the call refers to"
+        },
+        "errors": {
+          "description": "An error call only: the error replies to a response (§4.9.4)",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ErrorResponse"
           }
         }
       },
@@ -2228,7 +2237,7 @@
       },
       "dependentSchemas": {
         "latest_log_id": {
-          "description": "knock: no records, and none of wake, rooms, joined, left, and users",
+          "description": "knock: rooms with only room_id and latest_log_id, and none of the fields of \"full\"",
           "propertyNames": {
             "not": {
               "enum": [
@@ -2238,12 +2247,38 @@
                 "messages",
                 "reactions",
                 "memberships",
-                "rooms",
                 "joined",
                 "left",
                 "users"
               ]
             }
+          },
+          "properties": {
+            "rooms": {
+              "type": "array",
+              "items": {
+                "propertyNames": {
+                  "enum": [
+                    "room_id",
+                    "latest_log_id"
+                  ]
+                },
+                "required": [
+                  "room_id",
+                  "latest_log_id"
+                ]
+              }
+            }
+          }
+        },
+        "errors": {
+          "description": "an error call: only server, you, and errors",
+          "propertyNames": {
+            "enum": [
+              "server",
+              "you",
+              "errors"
+            ]
           }
         }
       }

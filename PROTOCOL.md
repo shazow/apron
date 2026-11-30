@@ -2393,7 +2393,7 @@ Host: bot.example
 Content-Type: application/json
 webhook-id: msg_1724803200042_4f2kQ9xT
 webhook-timestamp: 1724803201
-webhook-signature: v2a,8+CoxNutM2GFI9/SzzUTFWSM/4S/4CnU8T/rgQ3EBXEYeDgUfMcv+rEJthsMa33YnO1Azv4LimqEuunGdqu6Aw==
+webhook-signature: v2a,fcKmB/HWiD/zggLgJLcqTm4Y6bZyShb1CCS5P5lkzNAC3SCLIlJz1GlkUhD1y486yhU/iNVhIhyA/51hB3TeDw==
 
 {
   "method": "webhook", "params": {
@@ -2402,7 +2402,7 @@ webhook-signature: v2a,8+CoxNutM2GFI9/SzzUTFWSM/4S/4CnU8T/rgQ3EBXEYeDgUfMcv+rEJt
     "attempt": 1, "since": "1724803100377",
     "first_log_id": "1724803200042", "last_log_id": "1724803200042",
     "token": "apron_webhook_…", "token_expires": "1724804101000",
-    "wake": {"1724803200042": ["mentions", "replies"]},
+    "wake": {"1724803200042": ["mentions", "replies", "joined"]},
     "messages": [
       {
         "message_id": "1724803200042", "log_id": "1724803200042", "room_id": "general",
@@ -2417,6 +2417,21 @@ webhook-signature: v2a,8+CoxNutM2GFI9/SzzUTFWSM/4S/4CnU8T/rgQ3EBXEYeDgUfMcv+rEJt
     ],
     "rooms": [{"room_id": "general", "log_id": "1724790000000", "title": "General"}],
     "users": [{"user_id": "alice", "name": "Alice", "roles": ["admin"]}]
+  }
+}
+```
+
+An error call, after a response in which two requests failed:
+
+```json
+{
+  "method": "webhook", "params": {
+    "server": "wss://chat.example/ws",
+    "you": {"user_id": "bot_ada", "name": "Ada's bot", "roles": ["bot"]},
+    "errors": [
+      {"id": "x1", "error": {"code": -32001, "message": "room_set: not allowed with a webhook token"}},
+      {"id": "a-1724803200077", "error": {"code": -32002, "message": "Posting limit reached", "data": {"retry_after": 40}}}
+    ]
   }
 }
 ```
@@ -2440,21 +2455,23 @@ class Webhook {                 // params of a webhook call or verification
   you: User;                    // the account, as `you` after auth (§3.2)
   attempt?: number;             // a call: 1, then 2 and up on each retry
   since?: string;               // last_log_id or latest_log_id of the previous call
-  first_log_id?: string;        // "full": the bounds of the records, as in history (§4.3)
-  last_log_id?: string;
   latest_log_id?: string;       // "knock": the newest record that called the webhook
   token?: string;               // a short-lived bearer token for the account (§3.2.1)
   token_expires?: string;       // with token: when it stops working, as a log_id (§2.1)
-  wake?: object;                // message_id: the registration's scopes that the message matched, other than "records"
   skipped?: number;             // calls left out for a limit since the previous call
+  rooms?: Room[];               // "full": also the rooms that the records refer to; "knock": see Calls
+  errors?: object[];            // an error call only: error replies to a response (see Responses)
 
+  // "full" only
+  first_log_id?: string;        // the bounds of the records, as in history (§4.3)
+  last_log_id?: string;
+  wake?: object;                // message_id: the wake scopes that would wake the account for it
   messages?: Message[];         // records, split by kind as in a history result (§4.3)
   reactions?: object[];
   memberships?: object[];
-  rooms?: Room[];               // also the rooms that the records refer to
   joined?: Room[];              // changes to the account's rooms, as in room_update (§4.2.3)
   left?: object[];
-  users?: User[];               // user objects that the call refers to
+  users?: User[];               // the complete current objects of the users that the call refers to
 }
 ```
 
@@ -2495,19 +2512,22 @@ Calls:
 
 - A call is an HTTPS POST of one `webhook` notification frame
   ([§1](#1-transport--framing)), as `application/json`.
+- A call carries only the fields of its `format`, as the class marks them.
 - With the `format` `"full"`, a call carries the records that called the
   webhook, in `log_id` order. One call MAY carry several.
-- With `"knock"`, a call carries no records, and none of `wake`, `rooms`,
-  `joined`, `left`, and `users`. It covers every record that was committed
+- With `"knock"`, `rooms` lists each room that has a record that called the
+  webhook, with only its `room_id` and `latest_log_id`
+  ([§4.2.1](#421-listing)). A knock covers every record that was committed
   before the server sent it.
 - Servers SHOULD send each `reply_to` as a full snapshot
   ([§3.5.4](#354-references)).
-- The user objects of a call carry their `roles` ([§3.3.4](#334-roles)), each
-  record's `from` included.
+- A call's `users` SHOULD hold the complete current objects
+  ([§3.3.1](#331-user-objects)) of the users that the call refers to, each one
+  time.
 - `since` is the `last_log_id` or `latest_log_id` of the previous call that
   carried one, also of a call that failed.
 - The server leaves `since` out of a call when it did not send records that
-  called the webhook after the previous call.
+  called the webhook after the previous call that carried one.
 - When `since` is absent, or is past where the account last read, the account
   reads `history` from its place ([§4.3.5](#435-replay-and-recovery)).
 - `token` (optional) is a short-lived bearer token for the account. The
@@ -2516,6 +2536,10 @@ Calls:
   existing long-lived tokens.
 - An `auth` with the call's `token` returns no `token`. Servers MAY close a
   connection that signed in with it after `token_expires`.
+- The call's `token` SHOULD allow at least `message`, `reactions`,
+  `activity`, `history`, and `room_leave` in the account's rooms and in the
+  rooms that the call lists in `rooms`. It SHOULD also allow `room_list` and
+  `me`.
 - The server signs each call and each verification with the Standard Webhooks
   scheme `v2a` (Ed25519), and `endpoint_id` as the endpoint ID. While its
   `signature_keys` change, it signs with each of them.
@@ -2528,12 +2552,23 @@ Responses:
 - The body of a 2xx MAY hold frames, requests or notifications, one a line,
   as on a byte-stream transport ([§1](#1-transport--framing)), regardless of
   its `Content-Type`.
-- The server runs them in order as the account, and sends no results. It
-  deduplicates requests as any request
-  ([§1.2](#12-retries-and-deduplication)).
+- Servers MUST allow at least two frames in a response, and at least two for
+  each message that the call carries.
+- The server runs the frames in order as the account, up to the number that
+  it allows, and sends no results. It refuses each request past that number.
+- The server skips a line that is not a frame.
 - If the call carried a `token`, the frames can do only what the `token`
-  allows. A frame that the `token` does not allow, or that fails, sets
-  `error`.
+  allows.
+- After it runs a response in which a request failed, or which held a line
+  that is not a frame, the server sends an error call: a `webhook` call with
+  only `server`, `you`, and `errors`.
+- `errors` holds the error replies ([§1.1](#11-envelope-and-replies)) to that
+  response: one with the request's `id` for each request that failed, also
+  one that the `token` did not allow or that was past the number allowed, and
+  one without `id` for each line that is not a frame.
+- The server does not retry an error call, and ignores its response.
+- The server MAY leave out errors from an error call, such as to limit its
+  size.
 
 ### 4.10 WebAuthn authentication
 
