@@ -527,7 +527,7 @@
           }
         },
         "push": {
-          "description": "Each push kind's configuration, with the non-empty list of wake scopes that the server supports for it (§4.9).",
+          "description": "Each push kind's configuration, with the non-empty list of triggers that the server supports for it (§4.9).",
           "type": "object",
           "properties": {
             "webpush": {
@@ -536,7 +536,7 @@
                 "vapid_key": {
                   "type": "string"
                 },
-                "wake": {
+                "triggers": {
                   "type": "array",
                   "items": {
                     "type": "string"
@@ -546,7 +546,7 @@
               },
               "required": [
                 "vapid_key",
-                "wake"
+                "triggers"
               ]
             },
             "webhook": {
@@ -560,14 +560,15 @@
                     "pattern": "^whpk_"
                   }
                 },
-                "wake": {
+                "triggers": {
                   "type": "array",
                   "items": {
                     "type": "string"
                   },
                   "minItems": 1
                 },
-                "format": {
+                "modes": {
+                  "description": "The modes that the server offers: \"full\", \"thin\" (§4.9.4).",
                   "type": "array",
                   "items": {
                     "type": "string"
@@ -576,7 +577,7 @@
               },
               "required": [
                 "signature_keys",
-                "wake"
+                "triggers"
               ]
             }
           },
@@ -584,7 +585,7 @@
             "^ext:": {
               "type": "object",
               "properties": {
-                "wake": {
+                "triggers": {
                   "type": "array",
                   "items": {
                     "type": "string"
@@ -593,7 +594,7 @@
                 }
               },
               "required": [
-                "wake"
+                "triggers"
               ]
             }
           }
@@ -909,16 +910,16 @@
             "auth"
           ]
         },
-        "wake": {
-          "description": "Selects at least one scope that the server supports for the kind (§4.9.2).",
+        "triggers": {
+          "description": "Selects at least one trigger that the server supports for the kind (§4.9.2).",
           "type": "array",
           "minItems": 1,
           "items": {
             "type": "string"
           }
         },
-        "format": {
-          "description": "webhook: one of server.push.webhook.format (§4.9.4).",
+        "mode": {
+          "description": "webhook: one of server.push.webhook.modes (§4.9.4).",
           "type": "string"
         }
       },
@@ -2157,15 +2158,27 @@
         "token_expires": {
           "$ref": "#/$defs/LogId"
         },
-        "wake": {
-          "type": "object",
-          "additionalProperties": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "description": "message_id: the wake scopes that would wake the account for it"
+        "matches": {
+          "description": "Each message that the call carries, with every trigger that it matches (§4.9.4).",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "message_id": {
+                "type": "string"
+              },
+              "triggers": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "message_id",
+              "triggers"
+            ]
+          }
         },
         "skipped": {
           "type": "integer",
@@ -2233,13 +2246,13 @@
       },
       "dependentSchemas": {
         "latest_log_id": {
-          "description": "knock: rooms with only room_id and latest_log_id, and none of the fields of \"full\"",
+          "description": "thin: rooms with only room_id and latest_log_id, and none of the fields of \"full\"",
           "propertyNames": {
             "not": {
               "enum": [
                 "first_log_id",
                 "last_log_id",
-                "wake",
+                "matches",
                 "messages",
                 "reactions",
                 "memberships",

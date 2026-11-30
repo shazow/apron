@@ -285,15 +285,15 @@ Links:
 - The server joins the link to each thread of a room that the link has
   joined, when every member of the room can see the thread: to the threads
   that exist when the link joins, and to each new one.
-- A link's webhook is a `push_register` of kind `webhook`, with the wake
-  scope `records` and the format `knock`
-  ([§4.9.2](../PROTOCOL.md#492-wake), [§4.9.4](../PROTOCOL.md#494-webhook)). It wakes the link for every record
+- A link's webhook is a `push_register` of kind `webhook`, with the trigger
+  `records` and the mode `thin` ([§4.9.2](../PROTOCOL.md#492-triggers),
+  [§4.9.4](../PROTOCOL.md#494-webhook)). It calls the link for every record
   of the rooms that the link has joined, the link's own included. An owner
   with `ext:remote` offers both in `server.push.webhook`, and lets links
   register a `webhook` ([§4.9.1](../PROTOCOL.md#491-registration)).
-- A knock covers every record committed before the owner sent it, and a
-  record after it gets another knock, so no record waits for the mirror's
-  next poll.
+- A thin call covers every record committed before the owner sent it, and
+  a record after it gets another thin call, so no record waits for the
+  mirror's next poll.
 - The server accepts a link's webhook only when its `url` is `https`, or
   `http` on a loopback host, on the host and port of the link's server
   (otherwise a link could make the server send requests elsewhere). It also

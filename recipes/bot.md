@@ -62,7 +62,7 @@ Every bot:
      👀, as [issue #139] suggests. Skip the reaction once the moment has
      passed, such as during a catch-up, or on a webhook call whose `attempt`
      is above 1. The `message_id` says when the message came. A bot that
-     reads every message after a knock goes by the `message_id` alone.
+     reads every message after a thin call goes by the `message_id` alone.
    - Show typing before a long answer ([§4.6](../PROTOCOL.md#46-activity)).
    - Wait for `retry_after` when the server asks for it
      ([§1.1](../PROTOCOL.md#11-envelope-and-replies)).
@@ -102,14 +102,14 @@ A daemon:
 A webhook bot:
 
 8. The bot registers its webhook: `push_register` with the kind `webhook`,
-   its URL, and the messages that are meant for it in `wake`
-   ([§4.9.2](../PROTOCOL.md#492-wake)).
+   its URL, and the messages that are meant for it in `triggers`
+   ([§4.9.2](../PROTOCOL.md#492-triggers)).
 
    ```jsonc
    // ->
    {
      "method": "push_register", "id": "c33", "params": {
-       "kind": "webhook", "url": "https://bot.example/apron", "wake": ["mentions", "replies", "private"]
+       "kind": "webhook", "url": "https://bot.example/apron", "triggers": ["mentions", "replies", "private"]
      }
    }
    // <-
@@ -118,20 +118,20 @@ A webhook bot:
 
    - The URL is a public `https` URL
      ([§4.9.1](../PROTOCOL.md#491-registration)).
-   - Read `server.push.webhook.wake` first. A server ignores the scopes that
-     it does not support, and refuses a `wake` with none that it supports
-     as `invalid_params`.
-   - Without `wake`, a server uses its defaults, which for a webhook are
+   - Read `server.push.webhook.triggers` first. A server ignores the
+     triggers that it does not support, and refuses `triggers` with none
+     that it supports as `invalid_params`.
+   - Without `triggers`, a server uses its defaults, which for a webhook are
      usually `mentions`, `replies`, and `private`.
    - The owner can opt in to every new message in the bot's rooms with
      `joined`. `records` adds every record of them: message snapshots, such
      as edits and deletes, reactions, memberships, and room records. It also
      includes the bot's own records. Every platform that we looked at makes
      the full stream an opt-in.
-   - The bot needs no scope to hear that it joined or left a room. Its own
+   - The bot needs no trigger to hear that it joined or left a room. Its own
      membership records always call the webhook, with the room in `joined`
      or `left`. So the bot can greet a room once, as [issue #139] asks.
-   - The default `format` is `full`. A `knock` call carries only the rooms
+   - The default `mode` is `full`. A `thin` call carries only the rooms
      with new records, for an account that reads them itself, as a
      [federation link](trusted_federation.md#draft-extension-extremote)
      does. The account reads `history` for each room in `rooms`, which also
@@ -185,8 +185,8 @@ A webhook bot:
       as it parses a `history` result.
     - `server` and `you`, which say whom the call is for. So one URL can
       serve several servers and bots.
-    - `wake`, each wake scope under which a message would wake the bot,
-      whether or not the bot registered it. The server knows who wrote the
+    - `matches`, the triggers that each message matches, whether or not the
+      bot registered them. The server knows who wrote the
       message that was replied to, so the bot does not have to remember the
       IDs of its own messages.
     - the `rooms`, each `reply_to` as a full snapshot, and the `users` as
@@ -202,13 +202,13 @@ A webhook bot:
     - Choosing whom to call needs no storage reads in the common case.
     - `mute` and `dnd` don't apply to a webhook. They silence Web Push only
       ([§4.9.3](../PROTOCOL.md#493-web-push)). A bot that wants fewer calls
-      changes its `wake`.
+      changes its `triggers`.
     - Send the `rooms`, the `users`, and each `reply_to` as they are when the
       server sends the call. The bot merges later records over them as any
       record ([§2.3](../PROTOCOL.md#23-records-and-replay)).
     - When one call carries several snapshots of a message, such as the
-      message and its edit, its `wake` entry holds the scopes that any of
-      them matched.
+      message and its edit, its entry in `matches` holds the triggers that
+      any of them matched.
     - Limit calls for each bot and for the whole server, each day, such as
       10,000 for each bot. After the server skips calls for a limit, the
       next call says how many in `skipped`, as Slack's `app_rate_limited`
@@ -251,9 +251,9 @@ A webhook bot:
       were new. The request `id`s that the bot makes from the messages
       (step 3) post each answer once. Keep the `webhook-id`s only for work
       outside Apron, such as a call to a paid API.
-    - Answer the messages whose `wake` lists a scope that the bot answers,
-      such as `mentions`, `replies`, or `private`. Apply the other records
-      as any record ([§2.3](../PROTOCOL.md#23-records-and-replay)).
+    - Answer the messages whose entry in `matches` lists a trigger that the
+      bot answers to, such as `mentions`, `replies`, or `private`. Apply the
+      other records as any record ([§2.3](../PROTOCOL.md#23-records-and-replay)).
     - `joined` and `records` show on most messages in the bot's rooms. The
       bot's own messages show only `records`.
     - A bot that answers in the response does its work first (step 12).
@@ -357,7 +357,7 @@ A webhook bot:
       ([question 3](#open-questions)).
 14. The bot catches up when it missed a call.
     - Remember where the bot last read: the `last_log_id` of the last call,
-      or its `latest_log_id` for a knock, or further after a catch-up. Start
+      or its `latest_log_id` for a thin call, or further after a catch-up. Start
       from the greatest `latest_log_id` of the bot's rooms when it registers.
     - `since` is where the previous call with records ended. An error call
       carries no records, and does not move it. When it is absent, or is past

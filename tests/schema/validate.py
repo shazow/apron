@@ -82,7 +82,7 @@ KNOWN = {
     "auth scheme": {"guest", "token", "webauthn", "email", "external"},
     "embed kind": {"upload", "append", "terminal", "iframe", "html"},
     "push kind": {"webpush", "webhook"},
-    "wake scope": {"mentions", "private", "replies", "joined", "records"},
+    "trigger": {"mentions", "private", "replies", "joined", "records"},
 }
 
 # Unknown names a fixture keeps without the prefix on purpose.
@@ -108,13 +108,13 @@ def names(value):
         for kind, config in params.get("push", {}).items():
             yield "push kind", kind
             if isinstance(config, dict):
-                yield from (("wake scope", w) for w in config.get("wake", []))
+                yield from (("trigger", w) for w in config.get("triggers", []))
     if value.get("method") == "auth" and "scheme" in params:
         yield "auth scheme", params["scheme"]
     if value.get("method") == "push_register":
         if "kind" in params:
             yield "push kind", params["kind"]
-        yield from (("wake scope", w) for w in params.get("wake", []))
+        yield from (("trigger", w) for w in params.get("triggers", []))
     for key, item in value.items():
         if key == "embeds" and isinstance(item, list):
             yield from (("embed kind", e["kind"]) for e in item if isinstance(e, dict) and isinstance(e.get("kind"), str))

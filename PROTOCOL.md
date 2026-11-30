@@ -1764,7 +1764,8 @@ A user's status has three views:
   input. They then SHOULD send the seconds since the last input. They do not
   wait on a connection that starts unattended.
 - Servers MAY treat the connection as idle from the time that `idle` reports,
-  such as to wake the user for mentions since then ([§4.9.3](#493-web-push)).
+  such as to push to the user for mentions since then
+  ([§4.9.3](#493-web-push)).
 - Servers never send `idle`.
 
 **`mute`** silences the notifications of the user:
@@ -2288,8 +2289,8 @@ the account serves. Push has no capability of its own. `server.push`
 advertises it.
 
 `server.push` ([§3.1](#31-server-frame)) maps each supported push kind to its
-public configuration. Each configuration carries `wake`, a non-empty list of
-the wake scopes that the server supports for the kind. If `server.push` is
+public configuration. Each configuration carries `triggers`, a non-empty list
+of the triggers that the server supports for the kind. If `server.push` is
 present, the server accepts `push_register` and `push_unregister`.
 
 ```jsonc
@@ -2298,8 +2299,8 @@ present, the server accepts `push_register` and `push_unregister`.
   "method": "server", "params": {
     "apron": 11, "capabilities": ["status"], "auth": ["webauthn", "token"],
     "push": {
-      "webpush": {"vapid_key": "BNcR...", "wake": ["mentions", "replies", "private"]},
-      "webhook": {"signature_keys": ["whpk_UGPbZjhyIvQnydGh/Q+Wb1vVexqu0D1rOnceurAF15k="], "wake": ["mentions", "replies", "private", "joined", "records"], "format": ["full", "knock"]}
+      "webpush": {"vapid_key": "BNcR...", "triggers": ["mentions", "replies", "private"]},
+      "webhook": {"signature_keys": ["whpk_UGPbZjhyIvQnydGh/Q+Wb1vVexqu0D1rOnceurAF15k="], "triggers": ["mentions", "replies", "private", "joined", "records"], "modes": ["full", "thin"]}
     }
   }
 }
@@ -2307,7 +2308,7 @@ present, the server accepts `push_register` and `push_unregister`.
 {
   "method": "push_register", "id": "c31", "params": {
     "kind": "webpush", "url": "https://push.example/s/abc", "push_id": "t65S5XBst9bSDpjJ",
-    "subscription_keys": {"p256dh": "BOr...", "auth": "Hn3..."}, "wake": ["mentions", "private"]
+    "subscription_keys": {"p256dh": "BOr...", "auth": "Hn3..."}, "triggers": ["mentions", "private"]
   }
 }
 // <-
@@ -2322,7 +2323,7 @@ present, the server accepts `push_register` and `push_unregister`.
 class PushRegistration {        // push_register params and result
   kind: string;                 // params: a key of server.push
   url: string;                  // params
-  wake?: string[];              // params: the wake scopes (§4.9.2)
+  triggers?: string[];          // params: the registration's triggers (§4.9.2)
   state?: string;               // result, always: "on", "failing", "paused", or "verifying" (§4.9.4)
   reason?: string;              // result: why the latest verification or delivery failed
 }
@@ -2368,13 +2369,13 @@ push or a webhook call. The result reports how deliveries go:
   `delivery`, then `: ` and why, such as
   `"delivery: HTTP 429 from the push service"`.
 
-#### 4.9.2 Wake
+#### 4.9.2 Triggers
 
-- `wake` (optional) lists the scopes that a registration wakes for. These
-  scopes select new records in rooms that the user can see:
+- `triggers` (optional) lists a registration's triggers. Triggers select new
+  records in rooms that the user can see:
   - `mentions`: new messages whose `mentions` list the user
-    ([§3.5.5](#355-mentions)). Servers MAY also wake for an edit that adds the
-    user to `mentions`.
+    ([§3.5.5](#355-mentions)). Servers MAY also let an edit that adds the user
+    to `mentions` match.
   - `private`: new messages in private rooms
     ([§4.2.4](#424-creating-and-editing)) that the user joined, and in their
     threads.
@@ -2383,18 +2384,18 @@ push or a webhook call. The result reports how deliveries go:
   - `joined`: new messages in rooms that the user joined.
   - `records`: every record of the rooms that the user joined: message
     snapshots, reactions, memberships, and room records.
-- Servers advertise for each kind only the scopes that they implement. They
+- Servers advertise for each kind only the triggers that they implement. They
   SHOULD advertise only those that every user who may register the kind can
   use.
-- Servers ignore the scopes in `wake` that they do not support for the kind
-  and the user. A `wake` that selects none that they support is
-  `invalid_params`.
-- Without `wake`, the server uses its default scopes. These SHOULD be
+- Servers ignore each trigger in a registration's `triggers` that they do not
+  support for the kind and the user. A `triggers` list with none that they
+  support is `invalid_params`.
+- Without `triggers`, the server uses its default triggers. These SHOULD be
   `mentions` and `replies`, and also `private` for a `webhook`, where
   advertised.
-- Servers do not push transient notices ([§3.5.3](#353-delivery)), and do not
-  wake a user for the user's own messages, except under `records`. Server
-  policy decides other wake rules, such as rate limits.
+- A user's own messages match no trigger other than `records`.
+- Servers do not push transient notices ([§3.5.3](#353-delivery)). Server
+  policy decides other rules for pushes, such as rate limits.
 
 #### 4.9.3 Web Push
 
@@ -2430,12 +2431,13 @@ Delivery:
   ([RFC 8291](https://www.rfc-editor.org/rfc/rfc8291)), and sign with the
   private key for `vapid_key`.
 - Servers send `TTL` and `Urgency` headers with every push. `Urgency` is
-  `normal` for a push that only `joined` selects, and `high` for all others.
+  `normal` for a push whose message matches only `joined`, and `high` for all
+  others.
 - Servers send no push for a message that `mute` or a chosen `dnd`
   ([§4.5.1](#451-values)) silences.
 - A server that offers `webpush` SHOULD advertise `status`
   ([§4.5](#45-status)).
-- Suggested convention: wake a user only when the user's presence is `idle`
+- Suggested convention: push to a user only when the user's presence is `idle`
   or `offline` ([§4.5.1](#451-values)). Servers MAY wait a short time first,
   and skip the push if the `read_message_id` of the user is past the message.
 
@@ -2485,7 +2487,7 @@ and the account can answer with frames.
 // -> the bot registers; server.push.webhook is as in §4.9
 {
   "method": "push_register", "id": "c33", "params": {
-    "kind": "webhook", "url": "https://bot.example/apron", "wake": ["mentions", "replies", "private"]
+    "kind": "webhook", "url": "https://bot.example/apron", "triggers": ["mentions", "replies", "private"]
   }
 }
 // <-
@@ -2500,7 +2502,7 @@ Host: bot.example
 Content-Type: application/json
 webhook-id: msg_1724803200042_4f2kQ9xT
 webhook-timestamp: 1724803201
-webhook-signature: v2a,fcKmB/HWiD/zggLgJLcqTm4Y6bZyShb1CCS5P5lkzNAC3SCLIlJz1GlkUhD1y486yhU/iNVhIhyA/51hB3TeDw==
+webhook-signature: v2a,A12esjB2Bg7LPu8UER0FtLHYb9TP1w9L/uNWM4cUDSZQmgaToAhdwwP+JAwfzYe3F4tTLObGVABQ4IVuxXKyCQ==
 
 {
   "method": "webhook", "params": {
@@ -2509,7 +2511,7 @@ webhook-signature: v2a,fcKmB/HWiD/zggLgJLcqTm4Y6bZyShb1CCS5P5lkzNAC3SCLIlJz1GlkU
     "attempt": 1, "since": "1724803100377",
     "first_log_id": "1724803200042", "last_log_id": "1724803200042",
     "token": "apron_webhook_…", "token_expires": "1724804101000",
-    "wake": {"1724803200042": ["mentions", "replies", "joined"]},
+    "matches": [{"message_id": "1724803200042", "triggers": ["mentions", "replies", "joined"]}],
     "messages": [
       {
         "message_id": "1724803200042", "log_id": "1724803200042", "room_id": "general",
@@ -2546,12 +2548,12 @@ An error call, after a response in which two requests failed:
 ```ts
 class WebhookConfig {           // server.push.webhook
   signature_keys: string[];     // the server's Ed25519 public keys, newest first: "whpk_" and the base64 of the raw 32 bytes
-  wake: string[];               // the scopes that the server supports (§4.9.2)
-  format?: string[] = ["full"]; // the formats that the server offers: "full", "knock"
+  triggers: string[];           // the triggers that the server supports (§4.9.2)
+  modes?: string[] = ["full"];  // the modes that the server offers: "full", "thin"
 }
 
 class WebhookRegistration {     // push_register params and result, besides those of PushRegistration
-  format?: string = "full";     // params: one of server.push.webhook.format
+  mode?: string = "full";       // params: one of server.push.webhook.modes
   endpoint_id?: string;         // result: the endpoint ID of the signatures
 }
 
@@ -2560,17 +2562,17 @@ class Webhook {                 // params of a webhook call or verification
   you: User;                    // the account, as `you` after auth (§3.2)
   attempt?: number;             // a call: 1, then 2 and up on each retry
   since?: string;               // last_log_id or latest_log_id of the previous call
-  latest_log_id?: string;       // "knock": the newest record that called the webhook
+  latest_log_id?: string;       // "thin": the newest record that called the webhook
   token?: string;               // a short-lived bearer token for the account (§3.2.1)
   token_expires?: string;       // with token: when it stops working, as a log_id (§2.1)
   skipped?: number;             // calls left out for a limit since the previous call
-  rooms?: Room[];               // "full": also the rooms that the records refer to; "knock": see Calls
+  rooms?: Room[];               // "full": also the rooms that the records refer to; "thin": see Calls
   errors?: ErrorReply[];        // an error call only: error replies to a response (see Responses)
 
   // "full" only
   first_log_id?: string;        // the bounds of the records, as in history (§4.3)
   last_log_id?: string;
-  wake?: object;                // message_id: the wake scopes that would wake the account for it
+  matches?: {message_id: string, triggers: string[]}[];  // see Calls
   messages?: Message[];         // records, split by kind as in a history result (§4.3)
   reactions?: ReactionSet[];
   memberships?: Membership[];
@@ -2598,7 +2600,7 @@ Registration:
 - Registering again verifies the `url` again when `state` is `"verifying"` or
   `"failing"`.
 
-Wake:
+Triggers:
 
 - A membership record that changes the account's own membership always
   calls the webhook. The call carries the record's room in `joined` or
@@ -2608,13 +2610,16 @@ Calls:
 
 - A call is an HTTPS POST of one `webhook` notification frame
   ([§1](#1-transport--framing)), as `application/json`.
-- A call carries only the fields of its `format`, as the class marks them.
-- With the `format` `"full"`, a call carries the records that called the
+- A call carries only the fields of its `mode`, as the class marks them.
+- With the `mode` `"full"`, a call carries the records that called the
   webhook, in `log_id` order. One call MAY carry several.
-- With `"knock"`, `rooms` lists each room that has a record that called the
+- With `"thin"`, `rooms` lists each room that has a record that called the
   webhook, with only its `room_id` and `latest_log_id`
-  ([§4.2.1](#421-listing)). A knock covers every record that was committed
-  before the server sent it.
+  ([§4.2.1](#421-listing)). A thin call covers every record that was
+  committed before the server sent it.
+- `matches` has an entry for each message that the call carries. Its
+  `triggers` lists every trigger that the message matches, also one that the
+  registration did not choose.
 - Servers SHOULD send each `reply_to` as a full snapshot
   ([§3.5.4](#354-references)).
 - A call's `users` SHOULD hold the complete current objects

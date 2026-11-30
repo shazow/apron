@@ -228,7 +228,7 @@
           "p256dh": "BOr",
           "auth": "Hn3"
         },
-        "wake": [
+        "triggers": [
           "mentions",
           "private",
           "ext:digest"
@@ -241,13 +241,13 @@
       "params": {
         "kind": "webhook",
         "url": "https://bot.example/apron",
-        "wake": [
+        "triggers": [
           "mentions",
           "replies",
           "private",
           "records"
         ],
-        "format": "knock"
+        "mode": "thin"
       }
     },
     {
@@ -308,9 +308,9 @@
       }
     },
     {
-      "name": "retired-scope",
+      "name": "retired-trigger",
       "valid": false,
-      "why": "badge is no longer a wake scope",
+      "why": "badge is no longer a trigger",
       "params": {
         "kind": "webpush",
         "url": "https://push.example/s/abc",
@@ -318,19 +318,19 @@
           "p256dh": "BOr",
           "auth": "Hn3"
         },
-        "wake": [
+        "triggers": [
           "badge"
         ]
       }
     },
     {
-      "name": "empty-wake",
+      "name": "empty-triggers",
       "valid": false,
-      "why": "a wake that selects no scope that the server supports for the kind is invalid_params",
+      "why": "a triggers list with no trigger that the server supports for the kind is invalid_params",
       "params": {
         "kind": "webhook",
         "url": "https://bot.example/apron",
-        "wake": []
+        "triggers": []
       }
     }
   ],
@@ -351,7 +351,7 @@
           "push": {
             "webpush": {
               "vapid_key": "BNcR",
-              "wake": [
+              "triggers": [
                 "mentions",
                 "replies",
                 "private"
@@ -361,16 +361,16 @@
               "signature_keys": [
                 "whpk_UGPbZjhyIvQnydGh/Q+Wb1vVexqu0D1rOnceurAF15k="
               ],
-              "wake": [
+              "triggers": [
                 "mentions",
                 "replies",
                 "private",
                 "joined",
                 "records"
               ],
-              "format": [
+              "modes": [
                 "full",
-                "knock"
+                "thin"
               ]
             }
           }
@@ -390,7 +390,7 @@
           ],
           "push": {
             "webhook": {
-              "wake": [
+              "triggers": [
                 "mentions"
               ]
             }
@@ -411,7 +411,7 @@
           ],
           "push": {
             "webpush": {
-              "wake": [
+              "triggers": [
                 "mentions"
               ]
             }
@@ -420,9 +420,9 @@
       }
     },
     {
-      "name": "webpush-without-wake",
+      "name": "webpush-without-triggers",
       "valid": false,
-      "why": "every kind's configuration in server.push carries a non-empty wake",
+      "why": "every kind's configuration in server.push carries a non-empty triggers list",
       "frame": {
         "method": "server",
         "params": {
@@ -439,9 +439,9 @@
       }
     },
     {
-      "name": "extension-kind-with-empty-wake",
+      "name": "extension-kind-with-empty-triggers",
       "valid": false,
-      "why": "every kind's configuration in server.push carries a non-empty wake",
+      "why": "every kind's configuration in server.push carries a non-empty triggers list",
       "frame": {
         "method": "server",
         "params": {
@@ -451,7 +451,7 @@
           ],
           "push": {
             "ext:apns": {
-              "wake": []
+              "triggers": []
             }
           }
         }
@@ -479,13 +479,6 @@
           "last_log_id": "1724803200042",
           "token": "apron_webhook_1",
           "token_expires": "1724804101000",
-          "wake": {
-            "1724803200042": [
-              "mentions",
-              "replies",
-              "joined"
-            ]
-          },
           "messages": [
             {
               "message_id": "1724803200042",
@@ -529,12 +522,22 @@
                 "admin"
               ]
             }
+          ],
+          "matches": [
+            {
+              "message_id": "1724803200042",
+              "triggers": [
+                "mentions",
+                "replies",
+                "joined"
+              ]
+            }
           ]
         }
       }
     },
     {
-      "name": "knock",
+      "name": "thin",
       "valid": true,
       "frame": {
         "method": "webhook",
@@ -615,9 +618,9 @@
       }
     },
     {
-      "name": "knock-with-wake",
+      "name": "thin-with-matches",
       "valid": false,
-      "why": "a knock call carries only the fields that both formats share",
+      "why": "a thin call carries only the fields that both modes share",
       "frame": {
         "method": "webhook",
         "params": {
@@ -627,11 +630,14 @@
           },
           "attempt": 1,
           "latest_log_id": "1724803600000",
-          "wake": {
-            "1724803600000": [
-              "mentions"
-            ]
-          }
+          "matches": [
+            {
+              "message_id": "1724803600000",
+              "triggers": [
+                "mentions"
+              ]
+            }
+          ]
         }
       }
     },
@@ -652,9 +658,9 @@
       }
     },
     {
-      "name": "knock-room-with-title",
+      "name": "thin-room-with-title",
       "valid": false,
-      "why": "a knock's rooms carry only room_id and latest_log_id",
+      "why": "a thin call's rooms carry only room_id and latest_log_id",
       "frame": {
         "method": "webhook",
         "params": {
