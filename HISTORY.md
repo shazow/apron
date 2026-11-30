@@ -74,6 +74,7 @@ PROTOCOL.md's front matter (`version`, `updated`) matches it.
 
 ### Changed
 
+- **Push registrations report their state:** Servers return `state` in every `push_register` result, Web Push included: `"on"`, `"failing"`, `"paused"`, or, for a webhook, `"verifying"`. An optional `reason` says why the latest verification or delivery failed, so that clients can show the user why pushes stop arriving. [§4.9.1](PROTOCOL.md#491-registration) ([#143](https://github.com/shazow/apron/pull/143))
 - **Byte streams skip empty lines:** Clients and servers on a byte-stream transport, such as TCP or stdio, skip an empty line rather than read it as a frame, so that a stray newline does no harm. [§1](PROTOCOL.md#1-transport--framing) ([#143](https://github.com/shazow/apron/pull/143))
 
 ### Clarified
