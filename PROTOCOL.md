@@ -163,8 +163,20 @@ A notification:
 ```
 
 A successful reply has a `result` object, which is `{}` when empty. An error
-reply has an `error` object with an integer `code`, a string `message`, and
-optional `data`:
+reply has an `error` object:
+
+```ts
+class ErrorReply {
+  id?: string;                  // the request's id, if it replies to one
+  error: Error;
+}
+
+class Error {
+  code: number;                 // an integer, such as those in the table below
+  message: string;
+  data?: object;
+}
+```
 
 ```json
 {"id": "c42", "error": {"code": -32601, "message": "Unsupported method"}}
@@ -1067,9 +1079,29 @@ threads.
 #### 4.2.1 Listing
 
 `room_list` returns the rooms that match its filters, as room records
-(above). The result has up to two arrays. `joined` holds the rooms
-that the user joined. `not_joined` holds the visible rooms that the user did
-not join. Listing never joins a room.
+(above). Listing never joins a room.
+
+```ts
+class RoomList {                // room_list params, each a filter (below)
+  filter?: string = "all";      // "joined", "not_joined", or "all"
+  parent_room_id?: string;
+  room_id?: string;
+  members?: boolean = false;
+  user_id?: string;
+  latest_log_id?: string;
+}
+
+class RoomListResult {
+  joined?: Room[];              // the rooms that the user joined
+  not_joined?: Room[];          // the visible rooms that the user did not join
+  left?: RoomRef[];             // with the latest_log_id filter
+  users?: User[];               // with members: true
+}
+
+class RoomRef {                 // a room that a list no longer holds
+  room_id: string;
+}
+```
 
 ```jsonc
 // -> my rooms, threads included, with their members
@@ -1112,7 +1144,7 @@ not join. Listing never joins a room.
 {"method": "room_list", "id": "c23", "params": {"room_id": "1724803312001", "members": true}}
 ```
 
-Every filter is optional:
+Filters:
 
 - `filter`: `"joined"` lists only `joined`, `"not_joined"` only
   `not_joined`, and `"all"`, the default, both. An array the filter asks
@@ -1131,7 +1163,7 @@ Every filter is optional:
   `left`.
   - A server that applies this filter includes `left`, also when it is empty.
   - When the result has `joined`, `left` lists the rooms that the user left
-    since then, as `[{room_id}]` like `room_update` ([§4.2.3](#423-updates)).
+    since then.
   - Rooms that were deleted or became invisible since then SHOULD also be in
     `left`.
 
@@ -1167,11 +1199,17 @@ A join subscribes every connection of the user to the deliveries of the room
 ([§3.4](#34-rooms)). Users join a thread like any room.
 
 Every membership change is a logged record in the room. This includes the
-creation of a room with `room_set`, and changes that the server makes. A
-membership record carries `members`, with one entry for each user. Each entry
-has the user as a recorded object ([§3.3.1](#331-user-objects)), and `joined`.
+creation of a room with `room_set`, and changes that the server makes.
 `room_update` delivers membership records in `memberships`
 ([§4.2.3](#423-updates)):
+
+```ts
+class Membership {              // a membership record
+  log_id: string;
+  room_id: string;
+  members: {user: User, joined: boolean}[];  // one entry for each user; user is a recorded object (§3.3.1)
+}
+```
 
 ```jsonc
 // ->
@@ -1239,8 +1277,8 @@ the full list:
 - `joined`: the room records of rooms that the user joined after signing in,
   by any means. Each has its `members`, as in `room_list`
   ([§4.2.1](#421-listing)). `users` MAY come with them.
-- `left`: `[{room_id}]` for each room that the user is no longer in, for any
-  reason.
+- `left`: a `RoomRef` ([§4.2.1](#421-listing)) for each room that the user
+  is no longer in, for any reason.
 - `memberships`: membership records ([§4.2.2](#422-membership)), to the
   members of the room.
 - `updated`: room records that are new or changed, when the membership of the
@@ -1339,13 +1377,28 @@ Adds the `history` request, a stateless query for a window of the **log**. With
 `room_id`, it queries that room's log ([§4.3.1](#431-a-rooms-log)). Without
 `room_id`, it queries the log of every room whose deliveries the connection
 receives ([§3.4](#34-rooms)), as one log. Servers SHOULD support this. A server
-that does not support it replies `unsupported`. The result splits the records
-by kind:
+that does not support it replies `unsupported`.
 
-- `rooms`: room records ([§4.2](#42-rooms)).
-- `messages`: message snapshots ([§3.5](#35-messages)).
-- `reactions`: reaction sets ([§4.7](#47-reactions)).
-- `memberships`: memberships ([§4.2.2](#422-membership)).
+```ts
+class History {                 // history params
+  room_id?: string;             // absent: every room, as one log (above)
+  after?: string;               // §4.3.2
+  before?: string;              // §4.3.2
+  limit?: number;               // §4.3.2
+}
+
+class HistoryResult {           // the records, split by kind
+  rooms?: Room[];               // room records (§4.2)
+  messages?: Message[];         // message snapshots (§3.5)
+  reactions?: ReactionSet[];    // reaction sets (§4.7)
+  memberships?: Membership[];   // membership records (§4.2.2)
+  first_log_id?: string;        // §4.3.2
+  last_log_id?: string;         // §4.3.2
+  more: boolean;                // §4.3.2
+  latest_log_id: string;        // §4.3.3
+  history_log_id: string | null;
+}
+```
 
 ```jsonc
 // ->
@@ -1358,7 +1411,12 @@ by kind:
 // <-
 {
   "id": "c9", "result": {
-    "rooms": [],
+    "rooms": [
+      {
+        "room_id": "general", "log_id": "1724803250000",
+        "title": "General", "description": "Releases and deploys"
+      }
+    ],
     "messages": [
       {
         "message_id": "1724803200042", "log_id": "1724803200042", "room_id": "general",
@@ -1413,9 +1471,8 @@ A record can point to the previous record for its key:
   slice before compaction. The result has both or neither.
 - `more` shows that more changes match in the selected direction. An empty
   slice returns `more: false` and neither bound.
-- `rooms`, `messages`, `reactions`, and `memberships` MAY each be omitted when
-  empty. Clients treat a missing array as empty. Each array is in ascending
-  `log_id` order.
+- Clients treat a missing `rooms`, `messages`, `reactions`, or `memberships`
+  as empty. Each array is in ascending `log_id` order.
 - To continue forward, use `after = last_log_id + 1`. To continue backward,
   use `before = first_log_id - 1`. Calculate these as numbers, and encode them
   as strings. Never calculate a continuation from compacted records.
@@ -1426,8 +1483,8 @@ A record can point to the previous record for its key:
   carry `log_id`, `latest_log_id`, and `history_log_id` ([§4.2](#42-rooms)).
 - Room records in a history result are logged records. Clients ignore their
   delivery fields.
-- Every result includes `latest_log_id` and `history_log_id`. The server
-  reads them at the same time as the page. They describe the log, not the page.
+- The server reads `latest_log_id` and `history_log_id` at the same time as
+  the page. They describe the log, not the page.
 - If the server rejects a request for lack of resources, it returns an error,
   not an empty result.
 
@@ -1789,6 +1846,15 @@ result is `{}`.
 }
 // <-
 {"id": "c17", "result": {}}
+```
+
+```ts
+class ReactionSet {             // a reaction set: the params of a reactions notification
+  log_id: string;
+  message_id: string;
+  room_id: string;
+  reactions: {from: User, emojis: string[]}[];
+}
 ```
 
 - The request refers only to the message. The logged record carries the room of
@@ -2247,17 +2313,28 @@ present, the server accepts `push_register` and `push_unregister`.
     "keys": {"p256dh": "BOr...", "auth": "Hn3..."}, "wake": ["mentions", "private"]
   }
 }
+// <-
+{"id": "c31", "result": {"state": "on"}}
 // ->
 {"method": "push_unregister", "id": "c32", "params": {"url": "https://push.example/s/abc"}}
 ```
 
 #### 4.9.1 Registration
 
-- `kind` is a key of `server.push`. Fields other than `url` and `wake` are
-  specific to the kind. Third-party kinds ([§4](#4-capabilities)) define their
-  own delivery.
-- `url` is required. A registration belongs to the authenticated user and its
-  `url`. It stays after the connection that made it closes.
+```ts
+class PushRegistration {        // push_register params and result
+  kind: string;                 // params: a key of server.push
+  url: string;                  // params
+  wake?: string[];              // params: the wake scopes (§4.9.2)
+  state?: string;               // result: "on", "failing", "paused", or "verifying" (§4.9.4)
+  reason?: string;              // result: why the latest verification or delivery failed
+}
+```
+
+- Third-party kinds ([§4](#4-capabilities)) define their own fields and
+  delivery.
+- A registration belongs to the authenticated user and its `url`. It stays
+  after the connection that made it closes.
 - A user has one registration for each `url`, of any kind. A registration
   replaces the user's earlier one with the same `url`, also one of another
   kind. `push_unregister` removes it. Unregistering an unknown `url`
@@ -2273,6 +2350,26 @@ present, the server accepts `push_register` and `push_unregister`.
   registrations of a user when they revoke the sessions of that user.
 - Servers remove a registration whose `url` does not accept pushes, such as
   one that answers 410, or a push service that answers 404.
+
+A **delivery** is a push to the `url` of a registration, such as a Web Push
+push or a webhook call. The result reports how deliveries go:
+
+- Every `push_register` result carries `state`. Registering again with the
+  same `url` and `kind` keeps the `state`, and returns it.
+- `state` is `"failing"` from when the server stops retrying a verification
+  or a delivery that fails, until a verification passes or a delivery
+  succeeds.
+- `"failing"` alone does not stop deliveries. Server policy decides whether
+  and when the server stops delivering to a failing registration.
+- `state` is `"paused"` while server policy stops the deliveries, such as
+  when the account's owner pauses them.
+- `state` is `"on"` otherwise.
+- `reason` (optional) says why the latest verification or delivery failed.
+  It comes only while `state` is `"verifying"` or `"failing"`, or `"paused"`
+  when the server paused the deliveries because they failed.
+- Suggested convention: `reason` starts with what failed, `verification` or
+  `delivery`, then `: ` and why, such as
+  `"delivery: HTTP 429 from the push service"`.
 
 #### 4.9.2 Wake
 
@@ -2308,14 +2405,21 @@ present, the server accepts `push_register` and `push_unregister`.
 ([RFC 8030](https://www.rfc-editor.org/rfc/rfc8030)), such as to a browser or
 a phone.
 
+```ts
+class WebPushRegistration {     // push_register params, besides those of PushRegistration
+  keys: {p256dh: string, auth: string};
+  push_id?: string;             // carried by each payload (below)
+}
+```
+
 Registration:
 
 - `vapid_key` is the VAPID public key of the server
   ([RFC 8292](https://www.rfc-editor.org/rfc/rfc8292)): an uncompressed P-256
   point in unpadded base64url. Clients subscribe with it as the application
   server key. They subscribe again when it changes.
-- `url` is the subscription endpoint. `keys` (required) holds its `p256dh` and
-  `auth` in unpadded base64url, as in `PushSubscription.toJSON()`.
+- `url` is the subscription endpoint. `keys` holds its `p256dh` and `auth` in
+  unpadded base64url, as in `PushSubscription.toJSON()`.
 - `push_id` (optional) is 1 to 64 characters from `A-Z a-z 0-9 - _`. Clients
   choose one for each server and account. It is an opaque value that shows
   neither the server nor the account.
@@ -2337,17 +2441,22 @@ Delivery:
   or `offline` ([§4.5.1](#451-values)). Servers MAY wait a short time first,
   and skip the push if the `read_message_id` of the user is past the message.
 
-Each push carries this payload, a UTF-8 JSON object of at most 2048 bytes:
+Each push carries a payload, a UTF-8 JSON object of at most 2048 bytes:
 
-- `push_id`: the `push_id` of the registration, if it has one. Clients drop a
-  payload with a `push_id` that they do not know. A client that registered a
-  `push_id` MAY drop a payload without one.
-- `unread` (optional): the unread count of the user, as the server counts it,
-  such as messages after the read cursors of the user ([§4.6](#46-activity)).
-  It is the same for all registrations of the user. Clients MAY show it as an
-  app badge.
-- `message`: the message ([§3.5](#35-messages)) without `log_id`. Clients
-  never install it as a snapshot.
+```ts
+class PushPayload {
+  push_id?: string;             // the registration's push_id, if it has one
+  unread?: number;              // the user's unread count (§4.6)
+  message: Message;             // without log_id
+}
+```
+
+- Clients drop a payload with a `push_id` that they do not know. A client that
+  registered a `push_id` MAY drop a payload without one.
+- `unread` counts what the server chooses, such as the messages after the
+  user's read cursors. It is the same for all registrations of the user.
+  Clients MAY show it as an app badge.
+- Clients never install `message` as a snapshot.
   - Servers SHOULD omit `format`, `embeds`, and `ext`.
   - To fit the limit, servers MAY truncate `body.text`, and leave out any
     field except `message_id`, `room_id`, and `from.user_id`.
@@ -2443,11 +2552,9 @@ class WebhookConfig {           // server.push.webhook
   format?: string[] = ["full"]; // the formats that the server offers: "full", "knock"
 }
 
-class WebhookRegistration {     // push_register params and result, besides kind, url, and wake
+class WebhookRegistration {     // push_register params and result, besides those of PushRegistration
   format?: string = "full";     // params: one of server.push.webhook.format
   endpoint_id?: string;         // result: the endpoint ID of the signatures
-  state?: string;               // result: "verifying", "on", "paused", or "failing"
-  reason?: string;              // result: why the latest verification or call failed
 }
 
 class Webhook {                 // params of a webhook call or verification
@@ -2460,17 +2567,17 @@ class Webhook {                 // params of a webhook call or verification
   token_expires?: string;       // with token: when it stops working, as a log_id (§2.1)
   skipped?: number;             // calls left out for a limit since the previous call
   rooms?: Room[];               // "full": also the rooms that the records refer to; "knock": see Calls
-  errors?: object[];            // an error call only: error replies to a response (see Responses)
+  errors?: ErrorReply[];        // an error call only: error replies to a response (see Responses)
 
   // "full" only
   first_log_id?: string;        // the bounds of the records, as in history (§4.3)
   last_log_id?: string;
   wake?: object;                // message_id: the wake scopes that would wake the account for it
   messages?: Message[];         // records, split by kind as in a history result (§4.3)
-  reactions?: object[];
-  memberships?: object[];
+  reactions?: ReactionSet[];
+  memberships?: Membership[];
   joined?: Room[];              // changes to the account's rooms, as in room_update (§4.2.3)
-  left?: object[];
+  left?: RoomRef[];
   users?: User[];               // the complete current objects of the users that the call refers to
 }
 ```
@@ -2479,8 +2586,7 @@ Registration:
 
 - The server chooses an `endpoint_id` for each registration. It is unique
   among the server's webhooks, and has no `.`.
-- Registering a `webhook` again with the same `url` keeps the `endpoint_id`,
-  and returns the current `state`.
+- Registering a `webhook` again with the same `url` keeps the `endpoint_id`.
 - Before its first call to a `url`, the server MUST verify the `url` with the
   [endpoint verification](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/extensions/endpoint-verification.md)
   of Standard Webhooks. `state` is `"verifying"` until the `url` passes.
@@ -2493,17 +2599,6 @@ Registration:
   still retrying.
 - Registering again verifies the `url` again when `state` is `"verifying"` or
   `"failing"`.
-- `state` is `"failing"` from when the server stops retrying a verification
-  or a call that fails, until a verification passes or a call succeeds.
-- `"failing"` alone does not stop calls. Server policy decides whether and
-  when the server stops calling a failing webhook.
-- `state` is `"paused"` while server policy stops the calls, such as when the
-  account's owner pauses them.
-- `reason` (optional) says why the latest verification or call failed. It
-  comes only while `state` is `"verifying"` or `"failing"`, or `"paused"`
-  when the server paused the calls because they failed.
-- Suggested convention: `reason` starts with what failed, `verification` or
-  `call`, then `: ` and why, such as `"call: HTTP 503 from the URL"`.
 
 Wake:
 

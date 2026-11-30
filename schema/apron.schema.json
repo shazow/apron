@@ -1185,7 +1185,7 @@
       "type": "object"
     },
     "PushRegisterResult": {
-      "description": "§4.9.4: a webhook registration's state; {} for other kinds",
+      "description": "§4.9.1: the registration's state, for every kind; a webhook's also carries endpoint_id",
       "type": "object",
       "properties": {
         "endpoint_id": {
@@ -1201,18 +1201,13 @@
           ]
         },
         "reason": {
-          "description": "Why the latest verification or call failed, while verifying, failing, or paused because calls failed (§4.9.4).",
+          "description": "Why the latest verification or delivery failed, while verifying, failing, or paused because deliveries failed (§4.9.1).",
           "type": "string"
         }
       },
-      "dependentRequired": {
-        "endpoint_id": [
-          "state"
-        ],
-        "state": [
-          "endpoint_id"
-        ]
-      }
+      "required": [
+        "state"
+      ]
     },
     "PushUnregisterResult": {
       "type": "object"

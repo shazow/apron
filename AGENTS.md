@@ -17,13 +17,16 @@ fixtures, or implementations from it.
   it as prose; the rules follow as bullets.
 - A short code block MAY show an algorithm that is easier to follow as steps,
   right after the rule that it shows.
+- Show a shape that other sections refer to, or a request or result with more
+  than a few fields, as a ts class with one-line comments. Rules stay in
+  bullets; a comment links to them rather than restating them.
 - Examples show whole objects: a frame, a record, or a push payload, such as a
   full `message` notification rather than only the embed in it. A fragment that
   shows one field starts with its key, such as `"og": {…}`. Any other partial
   example says why in its comment.
 - An error `message` that clients show reads as prose, such as "Session
   expired; sign in again". Text that a program reads, such as a webhook's
-  `reason`, has the form `<subject>: <reason>`, such as "call: HTTP 503 from
+  `reason`, has the form `<subject>: <reason>`, such as "delivery: HTTP 503 from
   the URL".
 - Give a numbered subheading to each topic that readers look up or link to.
   A follow-on within one flow stays in its section, such as move and delete
