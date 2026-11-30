@@ -18,7 +18,8 @@ fixtures, or implementations from it.
 - A short code block MAY show an algorithm that is easier to follow as steps,
   right after the rule that it shows.
 - Show a shape that other sections refer to, or a request or result with more
-  than a few fields, as a ts class with one-line comments. Rules stay in
+  than a few fields, as a ts class with one-line comments. A shape with one or
+  two fields stays inline, such as `{room_id: string}[]`. Rules stay in
   bullets; a comment links to them rather than restating them.
 - Examples show whole objects: a frame, a record, or a push payload, such as a
   full `message` notification rather than only the embed in it. A fragment that

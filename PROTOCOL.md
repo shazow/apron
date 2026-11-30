@@ -1094,12 +1094,8 @@ class RoomList {                // room_list params, each a filter (below)
 class RoomListResult {
   joined?: Room[];              // the rooms that the user joined
   not_joined?: Room[];          // the visible rooms that the user did not join
-  left?: RoomRef[];             // with the latest_log_id filter
+  left?: {room_id: string}[];   // with the latest_log_id filter
   users?: User[];               // with members: true
-}
-
-class RoomRef {                 // a room that a list no longer holds
-  room_id: string;
 }
 ```
 
@@ -1277,8 +1273,8 @@ the full list:
 - `joined`: the room records of rooms that the user joined after signing in,
   by any means. Each has its `members`, as in `room_list`
   ([§4.2.1](#421-listing)). `users` MAY come with them.
-- `left`: a `RoomRef` ([§4.2.1](#421-listing)) for each room that the user
-  is no longer in, for any reason.
+- `left`: `[{room_id}]` for each room that the user is no longer in, for any
+  reason.
 - `memberships`: membership records ([§4.2.2](#422-membership)), to the
   members of the room.
 - `updated`: room records that are new or changed, when the membership of the
@@ -2578,7 +2574,7 @@ class Webhook {                 // params of a webhook call or verification
   reactions?: ReactionSet[];
   memberships?: Membership[];
   joined?: Room[];              // changes to the account's rooms, as in room_update (§4.2.3)
-  left?: RoomRef[];
+  left?: {room_id: string}[];
   users?: User[];               // the complete current objects of the users that the call refers to
 }
 ```
