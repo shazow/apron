@@ -2560,14 +2560,17 @@ class WebhookRegistration {     // push_register params and result, besides thos
 class Webhook {                 // params of a webhook call or verification
   server: string;               // the server address that the registration was made on (§1)
   you: User;                    // the account, as `you` after auth (§3.2)
-  attempt?: number;             // a call: 1, then 2 and up on each retry
+
+  // "full" and "thin"
+  attempt?: number;             // 1, then 2 and up on each retry
   since?: string;               // last_log_id or latest_log_id of the previous call
-  latest_log_id?: string;       // "thin": the newest record that called the webhook
   token?: string;               // a short-lived bearer token for the account (§3.2.1)
   token_expires?: string;       // with token: when it stops working, as a log_id (§2.1)
   skipped?: number;             // calls left out for a limit since the previous call
   rooms?: Room[];               // "full": also the rooms that the records refer to; "thin": see Calls
-  errors?: ErrorReply[];        // an error call only: error replies to a response (see Responses)
+
+  // "thin" only
+  latest_log_id?: string;       // the newest record that called the webhook
 
   // "full" only
   first_log_id?: string;        // the bounds of the records, as in history (§4.3)
@@ -2579,6 +2582,9 @@ class Webhook {                 // params of a webhook call or verification
   joined?: Room[];              // changes to the account's rooms, as in room_update (§4.2.3)
   left?: {room_id: string}[];
   users?: User[];               // the complete current objects of the users that the call refers to
+
+  // error calls only
+  errors?: ErrorReply[];        // error replies to a response (see Responses)
 }
 ```
 
@@ -2610,7 +2616,8 @@ Calls:
 
 - A call is an HTTPS POST of one `webhook` notification frame
   ([§1](#1-transport--framing)), as `application/json`.
-- A call carries only the fields of its `mode`, as the class marks them.
+- A call carries only the fields that the class marks for its `mode`, or for
+  an error call.
 - With the `mode` `"full"`, a call carries the records that called the
   webhook, in `log_id` order. One call MAY carry several.
 - With `"thin"`, `rooms` lists each room that has a record that called the
