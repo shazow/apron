@@ -224,7 +224,7 @@
         "kind": "webpush",
         "url": "https://push.example/s/abc",
         "push_id": "t65S5XBst9bSDpjJ",
-        "keys": {
+        "subscription_keys": {
           "p256dh": "BOr",
           "auth": "Hn3"
         },
@@ -268,9 +268,9 @@
       }
     },
     {
-      "name": "webpush-without-keys",
+      "name": "webpush-without-subscription-keys",
       "valid": false,
-      "why": "webpush requires keys",
+      "why": "webpush requires subscription_keys",
       "params": {
         "kind": "webpush",
         "url": "https://push.example/s/abc"
@@ -292,7 +292,7 @@
         "kind": "webpush",
         "url": "https://push.example/s/abc",
         "push_id": "chat.example/ada",
-        "keys": {
+        "subscription_keys": {
           "p256dh": "BOr",
           "auth": "Hn3"
         }
@@ -314,7 +314,7 @@
       "params": {
         "kind": "webpush",
         "url": "https://push.example/s/abc",
-        "keys": {
+        "subscription_keys": {
           "p256dh": "BOr",
           "auth": "Hn3"
         },

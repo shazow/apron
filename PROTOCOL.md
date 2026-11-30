@@ -2307,7 +2307,7 @@ present, the server accepts `push_register` and `push_unregister`.
 {
   "method": "push_register", "id": "c31", "params": {
     "kind": "webpush", "url": "https://push.example/s/abc", "push_id": "t65S5XBst9bSDpjJ",
-    "keys": {"p256dh": "BOr...", "auth": "Hn3..."}, "wake": ["mentions", "private"]
+    "subscription_keys": {"p256dh": "BOr...", "auth": "Hn3..."}, "wake": ["mentions", "private"]
   }
 }
 // <-
@@ -2404,7 +2404,7 @@ a phone.
 
 ```ts
 class WebPushRegistration {     // push_register params, besides those of PushRegistration
-  keys: {p256dh: string, auth: string};
+  subscription_keys: {p256dh: string, auth: string};
   push_id?: string;             // carried by each payload (below)
 }
 ```
@@ -2415,8 +2415,9 @@ Registration:
   ([RFC 8292](https://www.rfc-editor.org/rfc/rfc8292)): an uncompressed P-256
   point in unpadded base64url. Clients subscribe with it as the application
   server key. They subscribe again when it changes.
-- `url` is the subscription endpoint. `keys` holds its `p256dh` and `auth` in
-  unpadded base64url, as in `PushSubscription.toJSON()`.
+- `url` is the subscription endpoint. `subscription_keys` is its `keys`, as in
+  `PushSubscription.toJSON()`: `p256dh` and `auth` in unpadded base64url.
+  Clients copy it unchanged.
 - `push_id` (optional) is 1 to 64 characters from `A-Z a-z 0-9 - _`. Clients
   choose one for each server and account. It is an opaque value that shows
   neither the server nor the account.

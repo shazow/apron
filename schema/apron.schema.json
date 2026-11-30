@@ -893,7 +893,8 @@
           "type": "string",
           "pattern": "^[A-Za-z0-9_-]{1,64}$"
         },
-        "keys": {
+        "subscription_keys": {
+          "description": "webpush: the subscription's keys, as in PushSubscription.toJSON() (§4.9.3).",
           "type": "object",
           "properties": {
             "p256dh": {
@@ -934,7 +935,7 @@
       },
       "then": {
         "required": [
-          "keys"
+          "subscription_keys"
         ]
       }
     },
