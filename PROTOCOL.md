@@ -174,7 +174,7 @@ class ErrorReply {
 class Error {
   code: number;                 // an integer, such as those in the table below
   message: string;
-  data?: object;
+  data?: any;
 }
 ```
 
@@ -1471,8 +1471,9 @@ A record can point to the previous record for its key:
   slice before compaction. The result has both or neither.
 - `more` shows that more changes match in the selected direction. An empty
   slice returns `more: false` and neither bound.
-- Clients treat a missing `rooms`, `messages`, `reactions`, or `memberships`
-  as empty. Each array is in ascending `log_id` order.
+- Servers MAY omit `rooms`, `messages`, `reactions`, or `memberships` when it
+  is empty, and clients treat a missing one as empty. Each array is in
+  ascending `log_id` order.
 - To continue forward, use `after = last_log_id + 1`. To continue backward,
   use `before = first_log_id - 1`. Calculate these as numbers, and encode them
   as strings. Never calculate a continuation from compacted records.
@@ -2326,7 +2327,7 @@ class PushRegistration {        // push_register params and result
   kind: string;                 // params: a key of server.push
   url: string;                  // params
   wake?: string[];              // params: the wake scopes (§4.9.2)
-  state?: string;               // result: "on", "failing", "paused", or "verifying" (§4.9.4)
+  state?: string;               // result, always: "on", "failing", "paused", or "verifying" (§4.9.4)
   reason?: string;              // result: why the latest verification or delivery failed
 }
 ```
