@@ -25,9 +25,9 @@ fixtures, or implementations from it.
   shows one field starts with its key, such as `"og": {…}`. Any other partial
   example says why in its comment.
 - An error `message` that clients show reads as prose, such as "Session
-  expired; sign in again". Text that a program reads, such as a webhook's
-  `reason`, has the form `<subject>: <reason>`, such as "delivery: HTTP 503 from
-  the URL".
+  expired; sign in again". Text that a program reads, such as a push
+  registration's `reason`, has the form `<subject>: <reason>`, such as
+  "delivery: HTTP 503 from the URL".
 - Give a numbered subheading to each topic that readers look up or link to.
   A follow-on within one flow stays in its section, such as move and delete
   after edit. Headings go no deeper than x.y.z.
