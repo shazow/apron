@@ -173,8 +173,8 @@ class ErrorReply {
 
 class Error {
   code: number;                 // an integer, such as those in the table below
-  message: string;
-  data?: any;
+  message: string;              // text for people
+  data?: any;                   // details, such as retry_after
 }
 ```
 
@@ -1082,20 +1082,20 @@ threads.
 (above). Listing never joins a room.
 
 ```ts
-class RoomList {                // room_list params, each a filter (below)
+class RoomList {                // room_list params, each a filter
   filter?: string = "all";      // "joined", "not_joined", or "all"
-  parent_room_id?: string;
-  room_id?: string;
-  members?: boolean = false;
-  user_id?: string;
-  latest_log_id?: string;
+  parent_room_id?: string;      // only the threads of this room
+  room_id?: string;             // only this room
+  members?: boolean = false;    // true: with each room's members, and users
+  user_id?: string;             // with members: only this user
+  latest_log_id?: string;       // only the rooms that changed after this log_id
 }
 
 class RoomListResult {
   joined?: Room[];              // the rooms that the user joined
   not_joined?: Room[];          // the visible rooms that the user did not join
-  left?: {room_id: string}[];   // with the latest_log_id filter
-  users?: User[];               // with members: true
+  left?: {room_id: string}[];   // the rooms that the user left after latest_log_id
+  users?: User[];               // the users in members
 }
 ```
 
@@ -1377,22 +1377,22 @@ that does not support it replies `unsupported`.
 
 ```ts
 class History {                 // history params
-  room_id?: string;             // absent: every room, as one log (above)
-  after?: string;               // §4.3.2
-  before?: string;              // §4.3.2
-  limit?: number;               // §4.3.2
+  room_id?: string;             // the room to read; absent: every room, as one log
+  after?: string;               // the oldest log_id to include
+  before?: string;              // the newest log_id to include
+  limit?: number;               // the most changes to select
 }
 
 class HistoryResult {           // the records, split by kind
-  rooms?: Room[];               // room records (§4.2)
-  messages?: Message[];         // message snapshots (§3.5)
-  reactions?: ReactionSet[];    // reaction sets (§4.7)
-  memberships?: Membership[];   // membership records (§4.2.2)
-  first_log_id?: string;        // §4.3.2
-  last_log_id?: string;         // §4.3.2
-  more: boolean;                // §4.3.2
-  latest_log_id: string;        // §4.3.3
-  history_log_id: string | null;
+  rooms?: Room[];
+  messages?: Message[];
+  reactions?: ReactionSet[];
+  memberships?: Membership[];
+  first_log_id?: string;        // the first log_id of the slice
+  last_log_id?: string;         // the last log_id of the slice
+  more: boolean;                // true: more changes match beyond the slice
+  latest_log_id: string;        // the newest log_id of the log
+  history_log_id: string | null; // the oldest log_id that can be read, or null
 }
 ```
 
@@ -1851,7 +1851,7 @@ class ReactionSet {             // a reaction set: the params of a reactions not
   log_id: string;
   message_id: string;
   room_id: string;
-  reactions: {from: User, emojis: string[]}[];
+  reactions: {from: User, emojis: string[]}[];  // the set of each user
 }
 ```
 
@@ -2322,8 +2322,8 @@ present, the server accepts `push_register` and `push_unregister`.
 ```ts
 class PushRegistration {        // push_register params and result
   kind: string;                 // params: a key of server.push
-  url: string;                  // params
-  triggers?: string[];          // params: the registration's triggers (§4.9.2)
+  url: string;                  // params: where the server delivers
+  triggers?: string[];          // params: which records to push (§4.9.2)
   state?: string;               // result, always: "on", "failing", "paused", or "verifying" (§4.9.4)
   reason?: string;              // result: why the latest verification or delivery failed
 }
@@ -2405,8 +2405,8 @@ a phone.
 
 ```ts
 class WebPushRegistration {     // push_register params, besides those of PushRegistration
-  subscription_keys: {p256dh: string, auth: string};
-  push_id?: string;             // carried by each payload (below)
+  subscription_keys: {p256dh: string, auth: string};  // the subscription's keys
+  push_id?: string;             // the client's ID for this registration, in each payload
 }
 ```
 
@@ -2561,21 +2561,25 @@ class Webhook {                 // params of a webhook call or verification
   server: string;               // the server address that the registration was made on (§1)
   you: User;                    // the account, as `you` after auth (§3.2)
 
-  // "full" and "thin"
+  // "full" and "thin": the call
   attempt?: number;             // 1, then 2 and up on each retry
-  since?: string;               // last_log_id or latest_log_id of the previous call
+  since?: string;               // where the previous call ended
   token?: string;               // a short-lived bearer token for the account (§3.2.1)
   token_expires?: string;       // with token: when it stops working, as a log_id (§2.1)
   skipped?: number;             // calls left out for a limit since the previous call
-  rooms?: Room[];               // "full": also the rooms that the records refer to; "thin": see Calls
 
-  // "thin" only
+  // "full" only: the call
+  first_log_id?: string;        // the oldest record in the call
+  last_log_id?: string;         // the newest record in the call
+
+  // "thin" only: the call
   latest_log_id?: string;       // the newest record that called the webhook
 
-  // "full" only
-  first_log_id?: string;        // the bounds of the records, as in history (§4.3)
-  last_log_id?: string;
-  matches?: {message_id: string, triggers: string[]}[];  // see Calls
+  // "full" and "thin": the payload
+  rooms?: Room[];               // "full": the rooms of the records; "thin": each room with a new record
+
+  // "full" only: the payload
+  matches?: {message_id: string, triggers: string[]}[];  // the triggers that each message matches
   messages?: Message[];         // records, split by kind as in a history result (§4.3)
   reactions?: ReactionSet[];
   memberships?: Membership[];
@@ -2584,7 +2588,7 @@ class Webhook {                 // params of a webhook call or verification
   users?: User[];               // the complete current objects of the users that the call refers to
 
   // error calls only
-  errors?: ErrorReply[];        // error replies to a response (see Responses)
+  errors?: ErrorReply[];        // error replies to the previous response
 }
 ```
 

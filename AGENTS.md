@@ -20,7 +20,8 @@ fixtures, or implementations from it.
 - Show a shape that other sections refer to, or a request or result with more
   than a few fields, as a ts class with one-line comments. A shape with one or
   two fields stays inline, such as `{room_id: string}[]`. Rules stay in
-  bullets; a comment links to them rather than restating them.
+  bullets. A comment says in a few words what the field is, links to a rule
+  in another section only where that helps, and does not restate the rule.
 - Examples show whole objects: a frame, a record, or a push payload, such as a
   full `message` notification rather than only the embed in it. A fragment that
   shows one field starts with its key, such as `"og": {…}`. Any other partial
