@@ -309,7 +309,7 @@ A webhook bot:
       and need no storage.
     - Server: let the call's token sign in for 15 minutes, and only post,
       react, show typing, and read `history`, in the bot's rooms and in the
-      rooms of the messages that the call carries. So the bot can answer a
+      rooms of the messages that the call carries, or that a knock covers. So the bot can answer a
       mention in a public room that it has not joined
       ([§3.5.1](../PROTOCOL.md#351-creating)). Discord's
       interaction token (15 minutes, follow-ups only) and Slack's
