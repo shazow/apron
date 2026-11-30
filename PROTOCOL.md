@@ -2591,20 +2591,17 @@ class Webhook {                 // params of a webhook call or verification
 Registration:
 
 - The server chooses an `endpoint_id` for each registration. It is unique
-  among the server's webhooks, and does not contain `.`.
-- Registering a `webhook` again with the same `url` keeps the `endpoint_id`.
-- Before its first call to a `url`, the server MUST verify the `url` with the
+  among the server's webhooks, does not contain `.`, and stays the same when
+  the account registers the same `url` again.
+- After the `push_register` result and before its first call, the server MUST
+  verify the `url` with the
   [endpoint verification](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/extensions/endpoint-verification.md)
   of Standard Webhooks. `state` is `"verifying"` until the `url` passes.
-- The server sends the verification after the `push_register` result, which
-  carries the `endpoint_id` that the answer needs.
 - The body of a verification is a `webhook` notification with only `server`
   and `you`.
-- Servers SHOULD retry a verification that fails. Server policy decides when.
-- A newer verification of a `url` replaces an older one that the server is
-  still retrying.
-- Registering again verifies the `url` again when `state` is `"verifying"` or
-  `"failing"`.
+- Servers SHOULD retry a verification that fails.
+- Registering again while `state` is `"verifying"` or `"failing"` starts a new
+  verification, which replaces one that the server is still retrying.
 
 Triggers:
 
@@ -2629,19 +2626,16 @@ Calls:
   registration did not choose.
 - Servers SHOULD send each `reply_to` as a full snapshot
   ([§3.5.4](#354-references)).
-- A call's `users` SHOULD hold the complete current objects
+- `users` SHOULD hold the complete current objects
   ([§3.3.1](#331-user-objects)) of the users that the call refers to, each one
   time.
 - `since` is the `last_log_id` or `latest_log_id` of the previous call that
-  carried one, also of a call that failed.
-- The server leaves `since` out of a call when it did not send records that
-  called the webhook after the previous call that carried one.
+  carried one, also of a call that failed. The server leaves it out when it
+  did not send records that called the webhook after that call.
 - When `since` is absent, or is past where the account last read, the account
   reads `history` from its place ([§4.3.5](#435-replay-and-recovery)).
-- `token` (optional) is a short-lived bearer token for the account. The
-  account MAY sign in with it ([§3.2.1](#321-bearer-tokens)) until
-  `token_expires`, such as to answer the call. It does not replace any
-  existing long-lived tokens.
+- The account MAY sign in with `token` ([§3.2.1](#321-bearer-tokens)) until
+  `token_expires`. The token does not replace any existing long-lived tokens.
 - An `auth` with the call's `token` does not return a `token`. Servers MAY
   close a connection that signed in with it after `token_expires`.
 - The call's `token` SHOULD allow at least `message`, `reactions`,
