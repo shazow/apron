@@ -228,6 +228,16 @@ A webhook bot:
       keys that the bot does not know, connect to the server, read its
       `signature_keys`, and check again. So the bot keeps working after the
       server changes its keys.
+    - Refresh the keys at most once a minute for each server. Anyone can
+      send the bot a call with an unknown key, so a bot that connects for
+      each one can be made to connect for every forged call.
+    - Answer `401` to a call that fails these checks. The server does not
+      retry a `4xx`, so the bot catches up from the next call's `since`
+      (step 14). Answer `410` for an account that the bot no longer serves,
+      which removes the registration.
+    - Answer `503` or `429`, with `Retry-After`, when the bot cannot take
+      the call for now, such as while its storage is down. The server
+      retries it.
     - Test the check with the example call of
       [§4.9.4](../PROTOCOL.md#494-webhook), with its body exactly as shown:
       from `{` to `}`, with `\n` line ends, in UTF-8, and with no newline at
@@ -263,8 +273,12 @@ A webhook bot:
       with at least 1,000 calls an hour.
     - The bot or its owner sees the webhook's `state` by registering again
       with the same `url`. While the webhook is `"failing"`, that sends a new
-      verification, so the result says `"verifying"`. `error` says what
-      failed last, with any `state`, as Telegram's `getWebhookInfo` does.
+      verification, and the result says `"failing"` until it passes. `error`
+      says what failed last, with any `state`, as Telegram's
+      `getWebhookInfo` does.
+    - Server: when the bot registers again, or passes a verification, send
+      a call that waits for a retry at once. A bot that restarts then gets
+      its calls without waiting minutes for the next retry.
 12. A bot that answers at once can answer in the response: frames, one a
     line, that the server runs in order as the bot
     ([§4.9.4](../PROTOCOL.md#494-webhook)). They can be requests, or
@@ -308,7 +322,7 @@ A webhook bot:
       so the call's token can be a signed token with an expiry and a prefix,
       and need no storage.
     - Server: let the call's token sign in for 15 minutes, and only post,
-      react, show typing, and read `history`, in the bot's rooms and in the
+      react, show typing, list the bot's rooms, and read `history`, in the bot's rooms and in the
       rooms of the messages that the call carries, or that a knock covers. So the bot can answer a
       mention in a public room that it has not joined
       ([§3.5.1](../PROTOCOL.md#351-creating)). Discord's
@@ -333,8 +347,8 @@ A webhook bot:
       `log_id`s cannot show a missed call, because `log_id`s are one
       sequence for the whole server ([§2.1](../PROTOCOL.md#21-log_id)).
     - In a catch-up, pick out the messages that are meant for the bot, as a
-      daemon does (step 2). The call's token cannot list rooms. So keep the
-      rooms from calls, to tell which are private. `history` sends
+      daemon does (step 2). Read `room_list` with the filter `joined` to tell
+      which rooms are private. `history` sends
       `reply_to` bare, so read the message that was replied to, to see who
       wrote it.
     - Apron bots can read history, unlike Telegram bots. So a server can
