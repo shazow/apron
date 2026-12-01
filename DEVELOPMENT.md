@@ -73,7 +73,8 @@ seconds before its check fails.
 - `--only PATTERN` runs the checks whose IDs match a glob, such as
   `'external.A3.*'`. It repeats.
 - `--exclude PATTERN` leaves out the checks whose IDs match a glob, such as
-  `'push.*'`. It repeats, and wins over `--only`.
+  `'push.*'`. It repeats, and wins over `--only`. A setup check that it
+  leaves out does not run, and the checks that need it skip.
 - `--scheme NAME` runs one sign-in scheme's profile, and the core checks. It
   repeats.
 - `--trace` prints the frames that each connection of a failed check sent and

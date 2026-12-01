@@ -271,7 +271,7 @@ A webhook bot:
       follow redirects. A 410 removes the registration
       ([§4.9.1](../PROTOCOL.md#491-registration)).
     - Server: `"failing"` alone does not stop calls
-      ([§4.9.4](../PROTOCOL.md#494-webhook)). When most calls fail for an
+      ([§4.9.1](../PROTOCOL.md#491-registration)). When most calls fail for an
       hour, stop calling until the bot registers again, and tell the owner.
       Slack's rule is more than 95% of calls in 60 minutes, and only for apps
       with at least 1,000 calls an hour.

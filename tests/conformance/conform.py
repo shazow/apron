@@ -832,7 +832,7 @@ def check(id, ref, title, needs=None, schemes=None, setup=False):
     """Register a check. id is stable: <scheme or area>.<area>.<name>, where the middle area is an attacker of the
     threat model (A1 to A5) or a plain area such as shape. ref is the PROTOCOL.md section. schemes overrides the
     profiles (--scheme) that the check belongs to. A setup check learns what later checks use, such as the default
-    room, so it also runs, unreported, when --only, --exclude or --scheme leaves it out."""
+    room, so it also runs, unreported, when --only or --scheme leaves it out, but not when --exclude names it."""
     assert re.fullmatch(r"[a-z0-9:]+\.[A-Za-z0-9-]+\.[a-z0-9-]+", id), id
     assert all(c.id != id for c in CHECKS), id
 
@@ -2551,6 +2551,8 @@ async def _(run):
     endpoint = webhook_endpoint(run)
     conn = await run.open_bot()
     path = f"/conformance/{secrets.token_hex(6)}"
+    if "mentions" not in push_triggers(run, "webhook"):
+        raise Skip("the webhook checks register for mentions, which server.push.webhook does not list")
     params = {"kind": "webhook", "url": endpoint.base + path, "triggers": ["mentions"]}
     start = len(endpoint.requests)
     _, reply = await conn.request("push_register", params)
@@ -4362,7 +4364,7 @@ async def run_checks(run, chosen, last, counts, results, number):
     for index, item in enumerate(CHECKS):
         began = time.monotonic()
         if item not in chosen:
-            if not item.setup or index > last:
+            if not item.setup or index > last or excluded(run.args, item):
                 continue
             status, detail = await run_check(run, item)  # learns what later checks use, such as the default room
             remember(run, item, status, detail)
@@ -4422,10 +4424,14 @@ def write_junit(path, args, results, counts):
     ET.ElementTree(root).write(path, encoding="utf-8", xml_declaration=True)
 
 
+def excluded(args, item):
+    return bool(args.exclude) and any(fnmatch.fnmatchcase(item.id, pattern) for pattern in args.exclude)
+
+
 def selected(args, item):
     if args.scheme and item.schemes and not item.schemes & set(args.scheme):
         return False
-    if args.exclude and any(fnmatch.fnmatchcase(item.id, pattern) for pattern in args.exclude):
+    if excluded(args, item):
         return False
     return not args.only or any(fnmatch.fnmatchcase(item.id, pattern) for pattern in args.only)
 
