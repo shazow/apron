@@ -181,9 +181,13 @@ This recipe needs one change to the wire, which servers advertise as the
 capability `ext:remote`. It is a draft: it can still change, and it moves to
 the [extensions](../EXTENSIONS.md) once it has proved itself.
 
-Adds remote users: users of another Apron server, the remote server, who
-appear on this server as its own users. A link, an account that the operator
-binds to the remote server, writes as them.
+Adds remote users: users of another server, the remote server, who appear
+on this server as its own users. A link, an account that the operator binds
+to the remote server, writes as them. The remote server can also be a
+network that does not speak Apron, such as IRC or Slack, whose address is a
+URI, such as `ircs://irc.libera.chat:6697` or `https://slack.com`. Its link
+is then a bridge inside the server, not an account that signs in. So the
+rules for a link's token, invites, and webhook do not apply to it.
 
 ```jsonc
 // -> from the link that a.example's operator bound to wss://b.example/ws: Bob's message on b.example
@@ -212,10 +216,11 @@ binds to the remote server, writes as them.
 
 ```ts
 class Remote {                  // user.ext.remote, message.ext.remote, room.ext.remote
-  server: string;               // the remote server's address (§1)
+  server: string;               // the address of the remote server (§1) or network
   user_id?: string;             // the user on the remote server; absent on a link
   room_id?: string;             // on a copy or a mirror room: its room on the remote server
   message_id?: string;          // on a copy: its ID on the remote server
+  at?: string;                  // on a copy: the original's time, as a log_id (§2.1)
 }
 ```
 
@@ -226,22 +231,30 @@ Remote users and copies:
   record. A link's carries only `server`. This includes the `new` of a
   `user` notification ([§3.3.3](../PROTOCOL.md#333-changes)), also when only
   the name changed.
-- The server sets `remote` on the messages of remote users, with `server`
-  and `user_id`.
-- A copy's `remote` carries the `server`, `room_id`, and `message_id` of the
-  original, and no `user_id`: the origin of its author is in `from`. A
-  mirror room's, or its thread's, carries `server` and `room_id`.
+- The server sets `remote` on the messages of remote users, and on copies:
+  messages that it writes for messages on the remote server.
+- A message's `remote` carries `user_id` when its author is a remote user of
+  `server`. It carries `room_id` and `message_id` when it is a copy. A
+  message can be both, such as a remote user's message from a bridged
+  network. A copy whose author is not a user of `server` has no `user_id`:
+  the origin of its author is in `from`.
+- A mirror room's `remote`, or its thread's, carries `server` and `room_id`.
 - The server ignores `remote` in requests, except from a link (otherwise a
   local user could claim to come from another server).
 - A remote user is an ordinary user. Its `user_id` is the user's ID on the
   remote server, `@`, and the host of `server` with its port, if any, such as
   `carol@a.example` ([Appendix A.3](../PROTOCOL.md#a3-prefixes-in-text)). The
-  server never assigns it to another user. A mirror maps a `user_id` of the
-  owner's that it has not seen, or a user object without `remote`, by this
-  form: one that ends in `@` and the mirror's own host is that user of the
-  mirror, one with another `@` stays as it is, and any other gets `@` and the
-  owner's host. It never makes a remote user for an ID that already has an
-  `@`.
+  server never assigns it to another user.
+- The part of a remote user's `user_id` before `@` holds only the
+  characters that Appendix A.3 allows in an ID. `remote.user_id` keeps the
+  user's exact ID. A server whose `user_id`s ignore case can lowercase that
+  part.
+- A mirror maps a user by its `remote`. It maps by the form of `user_id`
+  only a user object without `remote`, or a `user_id` of the owner's that it
+  has not seen: one that ends in `@` and the mirror's own host is that user
+  of the mirror, one with another `@` stays as it is, and any other gets `@`
+  and the owner's host. It never makes a remote user for an ID that already
+  has an `@`.
 - Servers normalize an address by lowercasing its scheme and host, and keep
   its port and path as written. They compare addresses, and take the host
   and port for a `user_id`, after this. An address with a default port, such
@@ -249,22 +262,30 @@ Remote users and copies:
   without one. This is less than the normalization of
   [§1](../PROTOCOL.md#1-transport--framing), which also drops a default
   port, so that every server derives the same `user_id`.
+- The server refuses a link whose host and port are another link's (their
+  remote users would get the same `user_id`s). It also refuses a link whose
+  host and port Appendix A.3 does not allow in an ID, such as an IPv6
+  literal.
+- The server can give the role `bot` ([§3.3.4](../PROTOCOL.md#334-roles)) to
+  a remote user that the remote server marks as a bot, because
+  [bots](bot.md#how-it-works) skip the messages of users with that role.
 - The IDs in `remote` are the remote server's. They refer to nothing on this
   server.
 - `server`, `user_id`, `room_id`, and `message_id` hold the values of the link
   keys `server`, `user`, `room`, and `message`
-  ([Appendix A.4](../PROTOCOL.md#a4-links)). Clients can offer a link to the
-  original message, built from them.
+  ([Appendix A.4](../PROTOCOL.md#a4-links)). Clients offer a link built from
+  them, such as to the original message, only when the scheme of `server` is
+  `ws` or `wss`. Otherwise they show the host of `server`.
 - Clients show the host of `server` with the user's name, such as
   "Carol (a.example)". Clients read the origin from `remote`, never from the
   `user_id`.
-- Clients show a room that a link has joined, and its threads, as shared with
-  the link's `server`, such as "Shared with b.example". They show a room with
-  `remote`, and its threads, as hosted by its `server`, such as "Hosted by
-  a.example".
-- `message_id` is also the time of the message on the remote server
-  ([§2.2](../PROTOCOL.md#22-message_id)). Clients can show it as the time of
-  the message.
+- Clients show a room, and its threads, as shared with the `server` of each
+  link and remote user among its members, such as "Shared with b.example".
+  They show a room with `remote`, and its threads, as hosted by its `server`
+  instead, such as "Hosted by a.example".
+- `message_id` is opaque. Clients show `at`, when present, as the message's
+  time. A mirror sets `at` to the original's `message_id`
+  ([§2.2](../PROTOCOL.md#22-message_id)).
 
 Links:
 
@@ -330,10 +351,11 @@ Acting as remote users:
 - These requests follow the rules for that user. For example, only the remote
   user who sent a message can save it ([§4.4](../PROTOCOL.md#44-edit)).
 - A link acts only in rooms that it has joined, threads included, so never
-  in a thread that not every member of its room can see. The
-  error for any other room, `denied`, or `invalid_params` for a room that the
-  link cannot see ([§1.1](../PROTOCOL.md#11-envelope-and-replies)), carries
-  `"data": {"ext": {"remote": "not_joined"}}`.
+  in a thread that not every member of its room can see. The error for
+  any other room that the link can see, `denied`, carries
+  `"data": {"ext": {"remote": "not_joined"}}`. A room that the link cannot
+  see gets `invalid_params`, as an unknown room does
+  ([§1.1](../PROTOCOL.md#11-envelope-and-replies)).
 - A remote user's first write in a room joins it to the room
   ([§4.2.2](../PROTOCOL.md#422-membership)), also after it left. In a thread,
   it also joins the rooms above that the user needs in order to see the
@@ -354,6 +376,9 @@ Acting as remote users:
   threads. Suggested convention: a limit for each link, below the server's
   own.
 
+The capability covers the shapes that clients read: `remote` on users,
+messages, and rooms, the form of a remote user's `user_id`, and the error
+data. So a server advertises it also when all of its links are bridges.
 Without the capability, clients show remote users and their messages as local
 ones, and servers drop `remote` from requests.
 
