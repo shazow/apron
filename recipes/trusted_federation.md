@@ -289,14 +289,20 @@ Links:
   `records` and the mode `thin` ([§4.9.2](../PROTOCOL.md#492-triggers),
   [§4.9.4](../PROTOCOL.md#494-webhook)). It calls the link for every record
   of the rooms that the link has joined, the link's own included. An owner
-  with `ext:remote` offers both in `server.push.webhook`, and lets links
-  register a `webhook` ([§4.9.1](../PROTOCOL.md#491-registration)).
+  with `ext:remote` can offer both in `server.push.webhook`, and let links
+  register a `webhook` ([§4.9.1](../PROTOCOL.md#491-registration)). Without
+  them, a mirror stays connected.
+- The owner does not send `token` in a link's webhook calls. The link signs
+  in with its own token, so a request with `ext.remote.user_id`, such as a
+  `room_leave` that unshares a room, always comes through it.
 - A thin call covers every record committed before the owner sent it, and
   a record after it gets another thin call, so no record waits for the
   mirror's next poll.
 - The server accepts a link's webhook only when its `url` is `https`, or
-  `http` on a loopback host, on the host and port of the link's server
-  (otherwise a link could make the server send requests elsewhere). It also
+  `http` on a loopback host, on the host and port of the link's server,
+  compared after normalization ([§1](../PROTOCOL.md#1-transport--framing)),
+  with `wss` and `https` both on port 443 by default, and `ws` and `http` on
+  80 (otherwise a link could make the server send requests elsewhere). It also
   verifies the `url`, as for every webhook.
 - The mirror serves this URL on the host and port of its own address,
   `https` for `wss` and `http` for `ws`, at a path of its choosing. It
