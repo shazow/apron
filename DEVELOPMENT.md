@@ -169,6 +169,17 @@ uv run apron/tests/conformance/conform.py ws://localhost:8787/ \
   --portal "node apron/tests/conformance/portals/passkey.cjs" --json conformance.json
 ```
 
+### Push and webhooks
+
+The `push.*` checks run over a connection: `server.push`, the `state` of
+`push_register`, triggers that the server does not support, and kinds that it
+does not offer, such as version 10's `relay`. A guest that the server's policy
+does not let register a kind skips its checks.
+
+An account that may register a webhook, such as one with the role `bot`,
+signs in for the webhook checks with `--bot-token TOKEN`, and the other checks
+as before.
+
 ### Client driver
 
 `tests/conformance/conform_client.py` checks a client's sign-in. It plays two

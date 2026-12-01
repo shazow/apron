@@ -50,9 +50,15 @@ account and one for another account's identity is denied, and a declined
 sign-in. That is about ten sign-ins, and more on a server where a failed try
 uses up a code.
 
+Push (§4.9) is checked over a connection: server.push, push_register's state,
+triggers that the server does not support, and kinds that it does not offer,
+such as version 10's relay, and a webhook's registration. An account that may
+register a webhook, such as one with the role bot, signs in for the webhook
+checks with --bot-token.
+
 Not covered: completing an email sign-in, another authorization server's
-tokens, ext:oauth's identity provider, push registration, token rotation,
-compaction, and redaction.
+tokens, ext:oauth's identity provider, Web Push deliveries, webhook calls,
+token rotation, compaction, and redaction.
 
 Run from the repository root:
   uv run tests/conformance/conform.py ws://127.0.0.1:8765
@@ -724,10 +730,11 @@ class Run:
                 self.violate("listed-rooms", f"room {room.get('room_id')} lacks {', '.join(missing)}",
                              f"lacks {', '.join(missing)}")
 
-    async def open(self, auth=True, name="Conformance", small_buffers=False, origin=None):
-        """Open a connection, wait for its server frame, and sign in. With small_buffers, its socket's receive
-        buffer and the frames queued unread are small, so a connection that stops reading backs up the server's
-        writes after little traffic. With origin, the handshake sends that Origin header."""
+    async def open(self, auth=True, name="Conformance", small_buffers=False, origin=None, credentials=None):
+        """Open a connection, wait for its server frame, and sign in, with credentials if given, the params of an
+        auth. With small_buffers, its socket's receive buffer and the frames queued unread are small, so a
+        connection that stops reading backs up the server's writes after little traffic. With origin, the handshake
+        sends that Origin header."""
         waited = 0
 
         def already():
@@ -766,9 +773,15 @@ class Run:
                                  + (" (the server closed the connection)" if conn.closed else ""))
         self.server = self.server or server["params"]
         if auth:
-            result = await conn.call("auth", self.auth(name))
+            result = await conn.call("auth", credentials or self.auth(name))
             conn.you, conn.token = result["you"], result.get("token")
         return conn
+
+    async def open_bot(self):
+        """Open a connection signed in as the account of the webhook checks: --bot-token's, or as open signs in."""
+        if self.args.bot_token:
+            return await self.open(name="Conformance bot", credentials={"scheme": "token", "token": self.args.bot_token})
+        return await self.open(name="Conformance bot")
 
     def auth(self, name):
         if self.args.token:
@@ -2104,11 +2117,231 @@ async def _(run):
     must(not extra, f"body.text has {sorted(extra)!r} after the opening text, not only whole é: a cut inside a character?")
 
 
+# §4.9 push, over a client connection: server.push, registration, and triggers.
+
+TRIGGERS = {"mentions", "private", "replies", "joined", "records"}
+STATES = ("on", "failing", "paused", "verifying")
+UNKNOWN_NAME = "ext:conformance-unknown"  # a name that no server defines
+
+
+def crypto():
+    try:
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import ec, ed25519
+    except ImportError:
+        raise Skip("needs the cryptography package: run with uv, or pip install cryptography") from None
+    return serialization, ec, ed25519
+
+
+def push_kind(kind):
+    """A needs: the server offers the push kind."""
+    return lambda s: isinstance(s.get("push"), dict) and isinstance(s["push"].get(kind), dict)
+
+
+def push_triggers(run, kind):
+    triggers = run.server.get("push", {}).get(kind, {}).get("triggers")
+    return [t for t in triggers if isinstance(t, str)] if isinstance(triggers, list) else []
+
+
+def webpush_params():
+    """push_register params of webpush: a made-up endpoint, with the keys of a subscription to it, as
+    PushSubscription.toJSON() gives them (§4.9.3)."""
+    serialization, ec, _ = crypto()
+    point = ec.generate_private_key(ec.SECP256R1()).public_key().public_bytes(
+        serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+    return {"kind": "webpush", "url": f"https://push.example.invalid/conformance/{secrets.token_hex(8)}",
+            "subscription_keys": {"p256dh": b64url(point), "auth": b64url(secrets.token_bytes(16))}}
+
+
+def push_params(run, kind=None):
+    """Well-formed push_register params of a kind that the server offers, webpush first, or of kind: a webhook's
+    url does not answer. Skip if the server offers neither."""
+    kind = kind or next((k for k in ("webpush", "webhook") if push_kind(k)(run.server)), None)
+    if kind == "webpush":
+        return webpush_params()
+    if kind == "webhook":
+        return {"kind": "webhook", "url": f"https://webhook.example.invalid/conformance/{secrets.token_hex(8)}"}
+    raise Skip("the server offers neither webpush nor webhook")
+
+
+def push_control(run, conn, kind=None):
+    """An unless_policy control: a well-formed registration, unregistered again. A policy that refuses the user
+    the kind refuses it too."""
+    async def control():
+        params = push_params(run, kind)
+        reply = await reply_to(conn, "push_register", params)
+        if "result" in reply:
+            await conn.request("push_unregister", {"url": params["url"]})
+        return reply
+    return control
+
+
+def push_state(reply, what):
+    """The result of a push_register, which carries state, and reason only while something is wrong (§4.9.1)."""
+    must("result" in reply, f"{what}: {describe(reply)}")
+    result = reply["result"]
+    must(result.get("state") in STATES, f"{what}: state is {shown(result.get('state'))}, not one of {', '.join(STATES)}")
+    must("reason" not in result or result["state"] != "on", f"{what}: reason {shown(result.get('reason'))} with state on")
+    return result
+
+
+def webhook_key(text):
+    """The 32 bytes of a signature key, "whpk_" and their base64 (§4.9.4), or None."""
+    if not isinstance(text, str) or not text.startswith("whpk_"):
+        return None
+    try:
+        raw = base64.b64decode(text[len("whpk_"):], validate=True)
+    except ValueError:
+        return None
+    return raw if len(raw) == 32 else None
+
+
+@check("push.shape.server", "4.9", "server.push maps each push kind to a configuration with its triggers, a webpush "
+       "one with vapid_key, and a webhook one with signature_keys", needs=lambda s: "push" in s)
+async def _(run):
+    push, v10 = run.server["push"], []
+    must(isinstance(push, dict) and push, f"server.push is {shown(push)}, not an object of push kinds")
+    for kind, config in push.items():
+        if kind == "wake" and isinstance(config, list):
+            v10.append("server.push has version 10's wake, which a version 11 client reads as a push kind without "
+                       "triggers (§4.9)")
+            continue
+        must(kind in ("webpush", "webhook") or kind.startswith("ext:"), f"server.push has the kind {kind!r}, which "
+             + ("version 11 retired" if kind == "relay" else "PROTOCOL.md does not define, without ext: (§4)"))
+        must(isinstance(config, dict), f"server.push.{kind} is {shown(config)}, not an object")
+        triggers = config.get("triggers")
+        must(isinstance(triggers, list) and triggers and all(isinstance(t, str) for t in triggers),
+             f"server.push.{kind}.triggers is {shown(triggers)}, not a non-empty list of triggers")
+        for trigger in triggers:
+            must(trigger in TRIGGERS or trigger.startswith("ext:"), f"server.push.{kind}.triggers has {trigger!r}, "
+                 + ("which version 11 retired" if trigger == "badge" else "which PROTOCOL.md does not define, without "
+                                                                          "ext: (§4)"))
+        if kind == "webpush":
+            _, ec, _ = crypto()
+            key = config.get("vapid_key")
+            must(isinstance(key, str), "server.push.webpush has no vapid_key"
+                 + (", only version 10's key" if "key" in config else ""))
+            try:
+                ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), unb64url(key))
+                point = "=" not in key and unb64url(key)[:1] == b"\x04"
+            except ValueError:
+                point = False
+            must(point, f"server.push.webpush.vapid_key {shown(key)} is not an uncompressed P-256 point in unpadded "
+                        "base64url (§4.9.3)")
+            if "key" in config:
+                run.info("server.push.webpush also has version 10's key, which a version 11 client ignores")
+        if kind == "webhook":
+            keys = config.get("signature_keys")
+            must(isinstance(keys, list) and keys, f"server.push.webhook.signature_keys is {shown(keys)}, not a "
+                                                  "non-empty list")
+            for key in keys:
+                must(webhook_key(key), f"server.push.webhook.signature_keys has {shown(key)}, not whpk_ and the base64 "
+                                       "of a 32-byte Ed25519 key (§4.9.4)")
+            modes = config.get("modes", ["full"])
+            must(isinstance(modes, list) and modes and all(isinstance(m, str) for m in modes),
+                 f"server.push.webhook.modes is {shown(modes)}, not a non-empty list of modes")
+            for mode in modes:
+                must(mode in ("full", "thin") or mode.startswith("ext:"), f"server.push.webhook.modes has {mode!r}, "
+                     "which PROTOCOL.md does not define, without ext: (§4)")
+    if v10:
+        raise Warn("; ".join(v10))
+
+
+@check("push.webpush.status", "4.9.3", "a server that offers webpush advertises status", needs=push_kind("webpush"))
+async def _(run):
+    should(run.has("status"), "the server offers webpush, but not the capability status, which tells it whom to push to")
+
+
+@check("push.webpush.register", "4.9.1", "a webpush registration returns its state, the same when registered again",
+       needs=push_kind("webpush"))
+async def _(run):
+    conn = await run.open()
+    params = {**webpush_params(), "push_id": secrets.token_urlsafe(12), "triggers": push_triggers(run, "webpush")[:1]}
+    _, reply = await conn.request("push_register", params)
+    await unless_policy(reply, "a webpush registration")
+    state = push_state(reply, "push_register")["state"]
+    must(state in ("on", "paused"), f"a new webpush registration has state {state!r}, not on: no delivery failed, and "
+                                    "only a webhook verifies (§4.9.4)")
+    _, reply = await conn.request("push_register", params)
+    again = push_state(reply, "push_register again")["state"]
+    must(again == state, f"registering again with the same url and kind returned state {again!r}, not {state!r}")
+    _, reply = await conn.request("push_unregister", {"url": params["url"]})
+    must(reply.get("result") == {}, f"push_unregister got {describe(reply)}, not result {{}}")
+
+
+@check("push.shape.no-triggers", "4.9.2", "a triggers list with none that the server supports, empty or not, is "
+       "error/invalid_params", needs=lambda s: "push" in s)
+async def _(run):
+    conn = await run.open()
+    params = push_params(run)
+    for triggers in ([], [UNKNOWN_NAME, "badge"]):
+        _, reply = await conn.request("push_register", {**params, "triggers": triggers})
+        await unless_policy(reply, f"a {params['kind']} registration", push_control(run, conn, params["kind"]))
+        expect_error(reply, "invalid_params", f"push_register of {params['kind']} with triggers {json.dumps(triggers)}")
+
+
+@check("push.shape.unknown-trigger", "4.9.2", "a registration ignores the triggers that the server does not support",
+       needs=lambda s: "push" in s)
+async def _(run):
+    conn = await run.open()
+    params = push_params(run)
+    triggers = push_triggers(run, params["kind"])[:1] + [UNKNOWN_NAME, "badge"]
+    _, reply = await conn.request("push_register", {**params, "triggers": triggers})
+    await unless_policy(reply, f"a {params['kind']} registration")
+    push_state(reply, f"push_register of {params['kind']} with triggers {json.dumps(triggers)}")
+    await conn.request("push_unregister", {"url": params["url"]})
+
+
+@check("push.shape.unknown-kind", "4.9.1", "push_register of a kind that server.push does not offer, such as version "
+       "10's relay, is error/invalid_params", needs=lambda s: "push" in s)
+async def _(run):
+    conn = await run.open()
+    for kind in ("relay", UNKNOWN_NAME):
+        if kind in run.server["push"]:
+            continue
+        _, reply = await conn.request("push_register", {
+            "kind": kind, "url": f"https://push.example.invalid/conformance/{secrets.token_hex(8)}", "token": "conformance"})
+        await unless_policy(reply, f"a {kind} registration", push_control(run, conn))
+        expect_error(reply, "invalid_params", f"push_register of the kind {kind}")
+
+
 @check("push.shape.unregister", "4.9.1", "unregistering an unknown push url succeeds", needs=lambda s: "push" in s)
 async def _(run):
     conn = await run.open()
     _, reply = await conn.request("push_unregister", {"url": "https://push.example.invalid/conformance"})
     await unless_policy(reply, "push_unregister")
+    must(reply.get("result") == {}, f"push_unregister got {describe(reply)}, not result {{}}")
+
+
+@check("push.webhook.unknown-mode", "4.9.4", "a webhook registration with a mode that the server does not offer is "
+       "error/invalid_params", needs=push_kind("webhook"))
+async def _(run):
+    conn = await run.open_bot()
+    _, reply = await conn.request("push_register", {**push_params(run, "webhook"), "mode": UNKNOWN_NAME})
+    await unless_policy(reply, "a webhook registration", push_control(run, conn, "webhook"))
+    expect_error(reply, "invalid_params", f"push_register of a webhook with the mode {UNKNOWN_NAME}")
+
+
+@check("push.webhook.register", "4.9.4", "a new webhook has an endpoint_id and state verifying, and keeps its "
+       "endpoint_id when registered again", needs=push_kind("webhook"))
+async def _(run):
+    conn = await run.open_bot()
+    params = push_params(run, "webhook")  # its url does not answer
+    _, reply = await conn.request("push_register", params)
+    await unless_policy(reply, "a webhook registration")
+    result = push_state(reply, "push_register")
+    endpoint_id = result.get("endpoint_id")
+    must(isinstance(endpoint_id, str) and endpoint_id and "." not in endpoint_id,
+         f"the result's endpoint_id is {shown(endpoint_id)}, not a string without '.'")
+    must(result["state"] == "verifying", f"a new webhook has state {result['state']!r}, not verifying: no verification "
+                                         "passed")
+    _, reply = await conn.request("push_register", params)
+    again = push_state(reply, "push_register again")
+    must(again.get("endpoint_id") == endpoint_id, f"registering the url again changed endpoint_id from {endpoint_id} to "
+                                                  f"{shown(again.get('endpoint_id'))}")
+    must(again["state"] in ("verifying", "failing"),
+         f"registering again a webhook whose url does not answer returned state {again['state']!r}")
+    _, reply = await conn.request("push_unregister", {"url": params["url"]})
     must(reply.get("result") == {}, f"push_unregister got {describe(reply)}, not result {{}}")
 
 
@@ -3747,6 +3980,9 @@ async def main():
                              "'node tests/conformance/portals/passkey.cjs'")
     parser.add_argument("--origin", metavar="ORIGIN",
                         help="the Origin of a WebAuthn ceremony in the client (default: the server's own origin)")
+    parser.add_argument("--bot-token", metavar="TOKEN",
+                        help="sign in the webhook checks with this token, of an account that may register a webhook, "
+                             "such as one with the role bot (default: as the other checks)")
     parser.add_argument("--json", metavar="PATH", help="write the results to PATH as JSON")
     parser.add_argument("--only", metavar="PATTERN", action="append",
                         help="run only the checks whose ID matches this glob, such as 'external.A3.*'; repeatable")
