@@ -2595,8 +2595,8 @@ class Webhook {                 // params of a webhook call or verification
 Registration:
 
 - The server chooses an `endpoint_id` for each registration. It is unique
-  among the server's webhooks, does not contain `.`, and stays the same when
-  the account registers the same `url` again.
+  among the server's webhooks, and stays the same when the account registers
+  the same `url` again.
 - After the `push_register` result and before its first call, the server MUST
   verify the `url` with the
   [endpoint verification](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/extensions/endpoint-verification.md)
@@ -2648,13 +2648,17 @@ Calls:
   `me`.
 - The server signs each call and each verification with the Standard Webhooks
   scheme `v2a` (Ed25519), and `endpoint_id` as the endpoint ID. While its
-  `signature_keys` change, it signs with each of them.
-- `webhook-id` is the same on each retry of a call, and does not contain `.`.
+  `signature_keys` change, it signs with each of them. As the
+  [Standard Webhooks specification](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md)
+  states, neither `endpoint_id` nor `webhook-id` contains `.` (the signed
+  content joins them with `.`).
+- `webhook-id` is the same on each retry of a call.
 
 Responses:
 
-- A call succeeds when the `url` answers 2xx within 30 seconds. Any other
-  outcome is a failure.
+- A call succeeds when the `url` answers 2xx. Any other outcome, such as no
+  answer in time, is a failure.
+- Servers SHOULD wait at least 30 seconds for the answer.
 - The body of a 2xx MAY hold frames, requests or notifications, one a line,
   as on a byte-stream transport ([§1](#1-transport--framing)), regardless of
   its `Content-Type`.

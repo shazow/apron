@@ -259,10 +259,11 @@ A webhook bot:
     - A bot that answers in the response does its work first (step 12).
       Otherwise, answer `202` at once, and do the work after the answer,
       such as with `waitUntil` or a queue.
-    - The server needs a 2xx within 30 seconds, the top of the range that
-      Standard Webhooks suggests. Discord and Slack allow 3 seconds. Any
-      other answer is a failure, so a slow bot cannot keep the server busy
-      for long.
+    - Answer with a 2xx within 30 seconds. Servers wait at least that long
+      ([§4.9.4](../PROTOCOL.md#494-webhook)), the top of the range that
+      Standard Webhooks suggests. Discord and Slack allow 3 seconds.
+    - Server: wait 30 seconds, as the Cloudflare server does, and not much
+      longer, so that a slow bot cannot keep the server busy.
     - Server: retry a call that timed out, could not connect, or got 429 or
       5xx, a few times, such as at once, after 5 seconds, and after 5
       minutes. Then give up. Honor `Retry-After`.
@@ -301,7 +302,7 @@ A webhook bot:
     {"method": "message", "id": "a-1724803200042", "params": {"room_id": "general", "reply_to": {"message_id": "1724803200042"}, "body": {"text": "Rain tomorrow, 14°C."}}}
     ```
 
-    - It saves a connection, and the 30 seconds bound what it costs the
+    - It saves a connection, and the server's wait bounds what it costs the
       server.
     - The bot does its work before it answers, within the 30 seconds.
     - The server sends no results. When a request fails, or a line is not
