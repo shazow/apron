@@ -2621,6 +2621,7 @@ Calls:
 
 - A call is an HTTPS POST of one `webhook` notification frame
   ([§1](#1-transport--framing)), as `application/json`.
+- Servers call a webhook also while the account has a connection open.
 - A call carries only the fields that the class marks for its `mode`, or for
   an error call.
 - With the `mode` `"full"`, a call carries the records that called the
