@@ -67,7 +67,7 @@ PROTOCOL.md's front matter (`version`, `updated`) matches it.
 
 ### Breaking
 
-- **Push configuration moves into each kind, and wake scopes become triggers:** Each push kind lists its own triggers, and clients register with the new names. Without backward compatibility on the server, a v10 client cannot subscribe or renew its push registration, so its push notifications stop when the registration expires. [§4.9.2](PROTOCOL.md#492-triggers), [§4.9.3](PROTOCOL.md#493-web-push) ([#143](https://github.com/shazow/apron/pull/143))
+- **Push notification interface restructured:** Each push kind lists its own triggers, and clients register with the new names. Without backward compatibility on the server, a v10 client cannot subscribe or renew its push registration, so its push notifications stop when the registration expires. [§4.9.2](PROTOCOL.md#492-triggers), [§4.9.3](PROTOCOL.md#493-web-push) ([#143](https://github.com/shazow/apron/pull/143))
   - `server.push.wake` → `server.push.<kind>.triggers`
   - `webpush.key` → `webpush.vapid_key`
   - `push_register` `wake` → `triggers`
