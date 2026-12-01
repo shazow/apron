@@ -17,10 +17,19 @@ fixtures, or implementations from it.
   it as prose; the rules follow as bullets.
 - A short code block MAY show an algorithm that is easier to follow as steps,
   right after the rule that it shows.
+- Show a shape that other sections refer to, or a request or result with more
+  than a few fields, as a ts class with one-line comments. A shape with one or
+  two fields stays inline, such as `{room_id: string}[]`. Rules stay in
+  bullets. A comment says in a few words what the field is, links to a rule
+  in another section only where that helps, and does not restate the rule.
 - Examples show whole objects: a frame, a record, or a push payload, such as a
   full `message` notification rather than only the embed in it. A fragment that
   shows one field starts with its key, such as `"og": {…}`. Any other partial
   example says why in its comment.
+- An error `message` that clients show reads as prose, such as "Session
+  expired; sign in again". Text that a program reads, such as a push
+  registration's `reason`, has the form `<subject>: <reason>`, such as
+  "delivery: HTTP 503 from the URL".
 - Give a numbered subheading to each topic that readers look up or link to.
   A follow-on within one flow stays in its section, such as move and delete
   after edit. Headings go no deeper than x.y.z.
@@ -45,6 +54,10 @@ fixtures, or implementations from it.
 - Don't use "names" as a verb. A field "refers to" what it points at, and
   "defines" what it specifies.
 - Requirements use capitalized key words. Lowercase "must" is not a rule.
+- Negate the verb, not its object: "the server does not send a push" or
+  "MUST NOT send", not "the server sends no push". A condition MAY still use
+  "no" or "none" where that reads clearest, such as "a list with none that
+  the server supports".
 
 ### Rules
 
@@ -65,6 +78,11 @@ fixtures, or implementations from it.
   the same way, one level into its keys.
 - A method is a request when its sender needs the reply; otherwise it is a
   notification.
+- Before adding a field, check whether its name already holds another kind
+  of value elsewhere, such as a list in one object and a single value in
+  another. Code that reads `x.name` from different objects would then get
+  different shapes. Prefer a distinct name, most of all for the fields of
+  records, results, and payloads.
 - "Server policy" notes stay only when they're brief and point somewhere
   useful, such as a suggested convention.
 

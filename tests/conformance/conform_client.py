@@ -160,7 +160,7 @@ from websockets.datastructures import Headers
 from websockets.exceptions import ConnectionClosed
 from websockets.http11 import Response
 
-VERSION = 10
+VERSION = 11
 WAIT = 20.0  # adapter mode: seconds to wait for something the client should do
 PERSON_WAIT = 300.0  # interactive mode: the same, for a person
 QUIET = 4.0  # seconds to wait for a frame that should not come

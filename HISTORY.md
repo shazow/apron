@@ -28,18 +28,31 @@ out empty ones. An entry that fits more than one goes in the first that fits.
 - `### Under consideration`: proposals that are not yet rules.
 
 Each entry is one arc: related changes together, such as a reworked sign-in,
-and unrelated changes apart. An entry has three parts:
+and unrelated changes apart. An entry has these parts:
 - A bold headline of a few plain words that names the subject, ending with a
-  colon inside the bold: **Sign-in speaks OAuth 2.1:**. Whoever made the change
-  recognizes it from the headline alone; "Four rules, now in writing" fails.
+  colon inside the bold: **Sign-in speaks OAuth 2.1:**. It names the area and
+  how it changed, not each change: "Push notification interface restructured",
+  not "Push configuration moves into each kind, and wake scopes become
+  triggers". Whoever made the change still recognizes it from the headline
+  alone; "Four rules, now in writing" fails.
 - One or two sentences: who is affected (clients, servers, or both, and which
-  ones), what they do differently, and why it matters. Leave the details to
-  PROTOCOL.md.
-- Links to the sections to read more, then to the PRs:
+  ones), what they do differently, and why it matters. In `### Breaking`, say
+  what an implementation of the previous version sees, such as "its pushes
+  stop when the registration expires". When a server can keep the previous
+  version working, say so in general terms, such as "without backward
+  compatibility on the server", and leave implementation settings out. Leave
+  the details to PROTOCOL.md.
+- Links to the one or two most relevant sections, then to the PRs:
   `[§4.10.1](PROTOCOL.md#4101-passkey-page) ([#115](https://github.com/shazow/apron/pull/115))`.
   The current version links to PROTOCOL.md. An older version links to
   PROTOCOL.md at its tag, so that section numbers match:
   `https://github.com/shazow/apron/blob/protocol-v9/PROTOCOL.md#4115-external`.
+- Optionally, a short list under the entry. The sentences carry the arc: who
+  is affected, what they see, and why. Changes that are parallel and
+  mechanical, such as renamed fields, removed values, or new error codes, go
+  in the list, one a line, such as `` `old` → `new` ``. Use a list when three
+  or more such changes would otherwise make a long series of commas. Keep
+  anything that needs a reason or a condition in the sentences.
 
 Write as AGENTS.md says for PROTOCOL.md: short sentences, an explicit subject,
 and the same word for the same thing. Put the most consequential entry first in
@@ -61,39 +74,65 @@ version gets a level-2 heading `vN (YYYY-MM-DD)` above the others, and
 PROTOCOL.md's front matter (`version`, `updated`) matches it.
 -->
 
+## v11 (2026-11-28)
+
+### Breaking
+
+- **Push notification interface restructured:** Each push kind lists its own triggers, and clients register with the new names. Without backward compatibility on the server, a v10 client cannot subscribe or renew its push registration, so its push notifications stop when the registration expires. [§4.9.2](PROTOCOL.md#492-triggers), [§4.9.3](PROTOCOL.md#493-web-push) ([#143](https://github.com/shazow/apron/pull/143))
+  - `server.push.wake` → `server.push.<kind>.triggers`
+  - `webpush.key` → `webpush.vapid_key`
+  - `push_register` `wake` → `triggers`
+  - `push_register` `keys` → `subscription_keys` (Web Push)
+  - a `wake` that selects nothing, which woke for nothing → `invalid_params`
+- **`relay` and `badge` retire:** A v11 server refuses `relay`, so native apps that registered it get no pushes until they register `webpush` instead. Clients no longer get pushes that only update `unread`, since `badge` is gone and every Web Push payload carries `message`. [§4.9.3](PROTOCOL.md#493-web-push) ([#143](https://github.com/shazow/apron/pull/143))
+
+### New
+
+- **Webhooks:** Accounts that run only when called, such as bots and federation links, can register the push kind `webhook` rather than hold a connection open. Servers that offer it verify the `url`, then POST signed calls for the records that its `triggers` select, such as every record with the new trigger `records`, and run the frames of a 2xx answer as the account. [§4.9.4](PROTOCOL.md#494-webhook), [§4.9.2](PROTOCOL.md#492-triggers) ([#143](https://github.com/shazow/apron/pull/143))
+
+### Changed
+
+- **Push registrations report their state:** Servers return `state` in every `push_register` result: `"on"`, `"failing"`, `"paused"`, or, for a webhook, `"verifying"`. An optional `reason` says why the latest verification or delivery failed, so that clients can show the user why pushes fail. [§4.9.1](PROTOCOL.md#491-registration) ([#143](https://github.com/shazow/apron/pull/143))
+- **Push endpoints are checked at each connection:** Servers check that a push endpoint's address is external each time that they connect, and do not follow redirects, so a URL that later resolves or redirects to an internal address cannot reach the server's network. [§4.9.1](PROTOCOL.md#491-registration), [§5.5](PROTOCOL.md#55-network-privacy-and-server-requests) ([#143](https://github.com/shazow/apron/pull/143))
+- **Byte streams skip empty lines:** Clients and servers on a byte-stream transport, such as TCP or stdio, skip empty lines, so that a stray newline does not cause an error. [§1](PROTOCOL.md#1-transport--framing) ([#143](https://github.com/shazow/apron/pull/143))
+
+### Clarified
+
+- **One registration for each URL, of any kind:** Servers keep one registration for each `url` of a user, so that registering a `url` again replaces its registration, even one of another kind. [§4.9.1](PROTOCOL.md#491-registration) ([#143](https://github.com/shazow/apron/pull/143))
+
 ## v10 (2026-11-16)
 
 ### Breaking
 
-- **Sign-in speaks OAuth 2.1:** Clients and servers that use `external` move to its OAuth 2.1 profile, which replaces proposal-based sign-in, so that a server can hand sign-in to an existing authorization server with PKCE's protections. Servers refuse any scheme that they don't offer with `unsupported`, even one that this document doesn't define. [§4.12](PROTOCOL.md#412-external-sign-in), [§3.2](PROTOCOL.md#32-authentication) ([#115](https://github.com/shazow/apron/pull/115), [#120](https://github.com/shazow/apron/pull/120))
-- **`room_set` merges, and empty messages bounce:** Clients that cleared a room field by leaving it out of `room_set` send an empty value instead, since a missing field now keeps its value. Servers refuse a new message with no `text` and no `embeds` with `invalid_params`, so that every new message's result has `message_id`. [§4.2.4](PROTOCOL.md#424-creating-and-editing), [§3.5.1](PROTOCOL.md#351-creating) ([#120](https://github.com/shazow/apron/pull/120))
-- **Passkey options carry their RP ID:** Servers put the RP ID in `public_key`, since clients no longer fall back to their own domain. WebAuthn libraries already include it. [§4.10](PROTOCOL.md#410-webauthn-authentication) ([#130](https://github.com/shazow/apron/pull/130))
+- **Sign-in speaks OAuth 2.1:** Clients and servers that use `external` move to its OAuth 2.1 profile, which replaces proposal-based sign-in, so that a server can hand sign-in to an existing authorization server with PKCE's protections. Servers refuse any scheme that they don't offer with `unsupported`, even one that this document doesn't define. [§4.12](https://github.com/shazow/apron/blob/protocol-v10/PROTOCOL.md#412-external-sign-in), [§3.2](https://github.com/shazow/apron/blob/protocol-v10/PROTOCOL.md#32-authentication) ([#115](https://github.com/shazow/apron/pull/115), [#120](https://github.com/shazow/apron/pull/120))
+- **`room_set` merges, and empty messages bounce:** Clients that cleared a room field by leaving it out of `room_set` send an empty value instead, since a missing field now keeps its value. Servers refuse a new message with no `text` and no `embeds` with `invalid_params`, so that every new message's result has `message_id`. [§4.2.4](https://github.com/shazow/apron/blob/protocol-v10/PROTOCOL.md#424-creating-and-editing), [§3.5.1](https://github.com/shazow/apron/blob/protocol-v10/PROTOCOL.md#351-creating) ([#120](https://github.com/shazow/apron/pull/120))
+- **Passkey options carry their RP ID:** Servers put the RP ID in `public_key`, since clients no longer fall back to their own domain. WebAuthn libraries already include it. [§4.10](https://github.com/shazow/apron/blob/protocol-v10/PROTOCOL.md#410-webauthn-authentication) ([#130](https://github.com/shazow/apron/pull/130))
 
 ### New
 
-- **Passkeys go anywhere:** Clients on any domain can use a server's passkeys through its passkey page, which the `webauthn` begin refers to. Before, only clients on the server's domain or a related one could. [§4.10.1](PROTOCOL.md#4101-passkey-page) ([#115](https://github.com/shazow/apron/pull/115))
-- **Account removal reaches clients:** Servers that remove an account and its records, such as in an admin purge, can say so with a `user` notification whose `new` is `{}`. Clients forget the user and remove the user's records and memberships, so that they don't keep them until they load those rooms from scratch. [§3.3.3](PROTOCOL.md#333-changes) ([#144](https://github.com/shazow/apron/pull/144))
-- **Sign-in buttons, in the server's own words:** Servers can name each sign-in scheme for their users, such as "Acme SSO", in the `server` frame's `labels`. [§3.2](PROTOCOL.md#32-authentication) ([#115](https://github.com/shazow/apron/pull/115))
-- **One mention for a whole role:** Clients can mention everyone in a room who has a role, with the prefix `@&`. [A.3](PROTOCOL.md#a3-prefixes-in-text) ([#101](https://github.com/shazow/apron/pull/101))
-- **Extension data at sign-in:** Clients can send `ext` in `auth`, for extensions that sign in. Servers without such an extension ignore it. [§3.2](PROTOCOL.md#32-authentication) ([#115](https://github.com/shazow/apron/pull/115))
+- **Passkeys go anywhere:** Clients on any domain can use a server's passkeys through its passkey page, which the `webauthn` begin refers to. Before, only clients on the server's domain or a related one could. [§4.10.1](https://github.com/shazow/apron/blob/protocol-v10/PROTOCOL.md#4101-passkey-page) ([#115](https://github.com/shazow/apron/pull/115))
+- **Account removal reaches clients:** Servers that remove an account and its records, such as in an admin purge, can say so with a `user` notification whose `new` is `{}`. Clients forget the user and remove the user's records and memberships, so that they don't keep them until they load those rooms from scratch. [§3.3.3](https://github.com/shazow/apron/blob/protocol-v10/PROTOCOL.md#333-changes) ([#144](https://github.com/shazow/apron/pull/144))
+- **Sign-in buttons, in the server's own words:** Servers can name each sign-in scheme for their users, such as "Acme SSO", in the `server` frame's `labels`. [§3.2](https://github.com/shazow/apron/blob/protocol-v10/PROTOCOL.md#32-authentication) ([#115](https://github.com/shazow/apron/pull/115))
+- **One mention for a whole role:** Clients can mention everyone in a room who has a role, with the prefix `@&`. [A.3](https://github.com/shazow/apron/blob/protocol-v10/PROTOCOL.md#a3-prefixes-in-text) ([#101](https://github.com/shazow/apron/pull/101))
+- **Extension data at sign-in:** Clients can send `ext` in `auth`, for extensions that sign in. Servers without such an extension ignore it. [§3.2](https://github.com/shazow/apron/blob/protocol-v10/PROTOCOL.md#32-authentication) ([#115](https://github.com/shazow/apron/pull/115))
 
 ### Changed
 
-- **Live text replaces `embed:stream`:** `embed:stream` gives way to `embed:append`, for text added to a message such as an LLM reply, and `embed:terminal`, for program output. Peers without them fall back to the finished text, and each kind keeps what fits its use when it ends. [§4.8.5](PROTOCOL.md#485-embedappend), [§4.8.6](PROTOCOL.md#486-embedterminal) ([#101](https://github.com/shazow/apron/pull/101), [#103](https://github.com/shazow/apron/pull/103), [#104](https://github.com/shazow/apron/pull/104), [#106](https://github.com/shazow/apron/pull/106), [#108](https://github.com/shazow/apron/pull/108))
-- **Passkeys answer only to their own domain:** Clients check that a passkey ceremony's RP ID belongs to the server and is not a public suffix, so that a server cannot pass on another server's challenge and sign in there as the user. A server's own passkeys already pass. [§4.10](PROTOCOL.md#410-webauthn-authentication), [§5.2](PROTOCOL.md#52-authentication) ([#101](https://github.com/shazow/apron/pull/101), [#130](https://github.com/shazow/apron/pull/130))
-- **Passkeys on a shared RP ID stay apart:** Servers give each account a random user handle, so that a registration on another server cannot replace the user's passkey, and use `name` only for `user.displayName`. Clients remove `prf` and `largeBlob`, whose outputs can be secrets of the user's other apps. [§4.10](PROTOCOL.md#410-webauthn-authentication), [§5.2](PROTOCOL.md#52-authentication) ([#130](https://github.com/shazow/apron/pull/130))
-- **Email codes and links name their server:** Clients drop a link that carries their own proposal's `state` unless its `server` is the server that they proposed to, and an email with a code gives the server's address, so that one server can't collect another server's token. A short code also works on another connection that sends the proposal's `state`, and approving an addition returns `you`. [§4.11.2](PROTOCOL.md#4112-temporary-tokens), [§4.11.3](PROTOCOL.md#4113-approval) ([#115](https://github.com/shazow/apron/pull/115))
-- **Embed writes open to every origin, and report back:** Servers accept a write's `PUT` from any origin, and answer it when the write finishes, so that web clients can write directly and learn whether the write worked. [§4.8.3](PROTOCOL.md#483-writes) ([#106](https://github.com/shazow/apron/pull/106))
-- **Fewer rendering duties, firmer line breaks:** Clients no longer have to render both text formats, and show an unknown embed's fallback card with its `title` and a link to its `url`. Clients that render CommonMark show a soft line break as a hard one, so that a typed newline looks the same everywhere. [§3.5.2](PROTOCOL.md#352-rendering) ([#101](https://github.com/shazow/apron/pull/101), [#120](https://github.com/shazow/apron/pull/120))
-- **Guest upgrades are the server's call:** Servers decide whether signing in on a guest connection adds the scheme to the guest's account. [§3.2](PROTOCOL.md#32-authentication) ([#115](https://github.com/shazow/apron/pull/115))
+- **Live text replaces `embed:stream`:** `embed:stream` gives way to `embed:append`, for text added to a message such as an LLM reply, and `embed:terminal`, for program output. Peers without them fall back to the finished text, and each kind keeps what fits its use when it ends. [§4.8.5](https://github.com/shazow/apron/blob/protocol-v10/PROTOCOL.md#485-embedappend), [§4.8.6](https://github.com/shazow/apron/blob/protocol-v10/PROTOCOL.md#486-embedterminal) ([#101](https://github.com/shazow/apron/pull/101), [#103](https://github.com/shazow/apron/pull/103), [#104](https://github.com/shazow/apron/pull/104), [#106](https://github.com/shazow/apron/pull/106), [#108](https://github.com/shazow/apron/pull/108))
+- **Passkeys answer only to their own domain:** Clients check that a passkey ceremony's RP ID belongs to the server and is not a public suffix, so that a server cannot pass on another server's challenge and sign in there as the user. A server's own passkeys already pass. [§4.10](https://github.com/shazow/apron/blob/protocol-v10/PROTOCOL.md#410-webauthn-authentication), [§5.2](https://github.com/shazow/apron/blob/protocol-v10/PROTOCOL.md#52-authentication) ([#101](https://github.com/shazow/apron/pull/101), [#130](https://github.com/shazow/apron/pull/130))
+- **Passkeys on a shared RP ID stay apart:** Servers give each account a random user handle, so that a registration on another server cannot replace the user's passkey, and use `name` only for `user.displayName`. Clients remove `prf` and `largeBlob`, whose outputs can be secrets of the user's other apps. [§4.10](https://github.com/shazow/apron/blob/protocol-v10/PROTOCOL.md#410-webauthn-authentication), [§5.2](https://github.com/shazow/apron/blob/protocol-v10/PROTOCOL.md#52-authentication) ([#130](https://github.com/shazow/apron/pull/130))
+- **Email codes and links name their server:** Clients drop a link that carries their own proposal's `state` unless its `server` is the server that they proposed to, and an email with a code gives the server's address, so that one server can't collect another server's token. A short code also works on another connection that sends the proposal's `state`, and approving an addition returns `you`. [§4.11.2](https://github.com/shazow/apron/blob/protocol-v10/PROTOCOL.md#4112-temporary-tokens), [§4.11.3](https://github.com/shazow/apron/blob/protocol-v10/PROTOCOL.md#4113-approval) ([#115](https://github.com/shazow/apron/pull/115))
+- **Embed writes open to every origin, and report back:** Servers accept a write's `PUT` from any origin, and answer it when the write finishes, so that web clients can write directly and learn whether the write worked. [§4.8.3](https://github.com/shazow/apron/blob/protocol-v10/PROTOCOL.md#483-writes) ([#106](https://github.com/shazow/apron/pull/106))
+- **Fewer rendering duties, firmer line breaks:** Clients no longer have to render both text formats, and show an unknown embed's fallback card with its `title` and a link to its `url`. Clients that render CommonMark show a soft line break as a hard one, so that a typed newline looks the same everywhere. [§3.5.2](https://github.com/shazow/apron/blob/protocol-v10/PROTOCOL.md#352-rendering) ([#101](https://github.com/shazow/apron/pull/101), [#120](https://github.com/shazow/apron/pull/120))
+- **Guest upgrades are the server's call:** Servers decide whether signing in on a guest connection adds the scheme to the guest's account. [§3.2](https://github.com/shazow/apron/blob/protocol-v10/PROTOCOL.md#32-authentication) ([#115](https://github.com/shazow/apron/pull/115))
 
 ### Clarified
 
-- **Tokens stay with their server:** Clients send a bearer token only to the server address that they got it from, so that another server cannot sign in as the user with it. [§3.2.1](PROTOCOL.md#321-bearer-tokens) ([#130](https://github.com/shazow/apron/pull/130))
-- **`credential` is the browser's JSON:** Clients send `credential` in a WebAuthn `finish` as `toJSON()` returns it. [§4.10](PROTOCOL.md#410-webauthn-authentication) ([#130](https://github.com/shazow/apron/pull/130))
-- **Mutes and unread counts follow the server:** Servers may let mentions through a room mute, and decide how mutes change `unread`. A `status` request with `room_id` and no `mute` is no longer refused. [§4.5.3](PROTOCOL.md#453-the-status-request), [§4.9.3](PROTOCOL.md#493-payload) ([#112](https://github.com/shazow/apron/pull/112))
-- **Version mismatches warn, and carry on:** Clients that see another protocol version warn, and continue. [§3.1](PROTOCOL.md#31-server-frame) ([#105](https://github.com/shazow/apron/pull/105))
-- **Reactions keep their first order:** Servers keep reactions in the order in which they first appeared. [§4.7](PROTOCOL.md#47-reactions) ([#105](https://github.com/shazow/apron/pull/105))
+- **Tokens stay with their server:** Clients send a bearer token only to the server address that they got it from, so that another server cannot sign in as the user with it. [§3.2.1](https://github.com/shazow/apron/blob/protocol-v10/PROTOCOL.md#321-bearer-tokens) ([#130](https://github.com/shazow/apron/pull/130))
+- **`credential` is the browser's JSON:** Clients send `credential` in a WebAuthn `finish` as `toJSON()` returns it. [§4.10](https://github.com/shazow/apron/blob/protocol-v10/PROTOCOL.md#410-webauthn-authentication) ([#130](https://github.com/shazow/apron/pull/130))
+- **Mutes and unread counts follow the server:** Servers may let mentions through a room mute, and decide how mutes change `unread`. A `status` request with `room_id` and no `mute` is no longer refused. [§4.5.3](https://github.com/shazow/apron/blob/protocol-v10/PROTOCOL.md#453-the-status-request), [§4.9.3](https://github.com/shazow/apron/blob/protocol-v10/PROTOCOL.md#493-payload) ([#112](https://github.com/shazow/apron/pull/112))
+- **Version mismatches warn, and carry on:** Clients that see another protocol version warn, and continue. [§3.1](https://github.com/shazow/apron/blob/protocol-v10/PROTOCOL.md#31-server-frame) ([#105](https://github.com/shazow/apron/pull/105))
+- **Reactions keep their first order:** Servers keep reactions in the order in which they first appeared. [§4.7](https://github.com/shazow/apron/blob/protocol-v10/PROTOCOL.md#47-reactions) ([#105](https://github.com/shazow/apron/pull/105))
 
 ## v9 (2026-10-27)
 

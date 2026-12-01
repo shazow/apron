@@ -72,6 +72,9 @@ seconds before its check fails.
 
 - `--only PATTERN` runs the checks whose IDs match a glob, such as
   `'external.A3.*'`. It repeats.
+- `--exclude PATTERN` leaves out the checks whose IDs match a glob, such as
+  `'push.*'`. It repeats, and wins over `--only`. A setup check that it
+  leaves out does not run, and the checks that need it skip.
 - `--scheme NAME` runs one sign-in scheme's profile, and the core checks. It
   repeats.
 - `--trace` prints the frames that each connection of a failed check sent and
@@ -168,6 +171,47 @@ npx wrangler dev --port 8787 --var EXTERNAL_SIGN_IN:true --var PUBLIC_ORIGIN:htt
 uv run apron/tests/conformance/conform.py ws://localhost:8787/ \
   --portal "node apron/tests/conformance/portals/passkey.cjs" --json conformance.json
 ```
+
+### Push and webhooks
+
+The `push.*` checks run over a connection: `server.push`, the `state` of
+`push_register`, triggers that the server does not support, and kinds that it
+does not offer, such as version 10's `relay`. A server without `server.push`
+skips them all, and one without a kind skips that kind's checks. A guest that
+the server's policy does not let register a kind skips its checks.
+`--exclude 'push.*'` leaves them out on a server whose push isn't ready.
+
+With `--webhook`, conform.py also serves a webhook (§4.9.4) at
+`http://127.0.0.1:<free port>/conformance/…`, or on the `HOST:PORT` that
+follows the flag. It answers the endpoint verification, then checks the
+signature and fields of the calls that the account's own join and a mention
+make, signs in with a call's `token`, answers a call with frames between empty
+lines, answers another with a request that fails, for an error call, and
+answers another with 503, then waits up to 10 seconds for its retry, which
+repeats the call's `webhook-id`, records, and `since` (a server that retries
+later skips the check). The
+server must accept the loopback URL, which a deployment SHOULD refuse, and the
+account must be allowed a webhook: `--bot-token TOKEN` signs in the webhook
+checks as such an account, and the other checks as before. Without
+`--webhook`, or when the server refuses the account or the URL, those checks
+skip. conform.py checks its own signing code against §4.9.4's example call
+and the example of Standard Webhooks' endpoint verification before it starts
+the webhook.
+
+For apron-server-go, give the role `bot` to an email address, and allow
+loopback URLs. aprond writes each email sign-in code to its log: propose a
+sign-in to the address with a `state`, then approve it with the code and the
+`state` (§4.11), and pass the token of the result:
+
+```sh
+go run ./cmd/aprond --addr 127.0.0.1:8080 --store memory --upload.dir "$(mktemp -d)" \
+  --email.enable --email.sender log --push.allow-insecure --role bot=bot@conformance.invalid &
+uv run apron/tests/conformance/conform.py ws://localhost:8080/ws --webhook --bot-token "$TOKEN"
+```
+
+For apron-server-cloudflare, listen on a fixed port that `WEBHOOK_DEV_URLS`
+allows, such as `--webhook 127.0.0.1:8790` with
+`--var WEBHOOK_DEV_URLS:http://127.0.0.1:8790/`, and a bot's token.
 
 ### Client driver
 

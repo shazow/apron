@@ -527,24 +527,77 @@
           }
         },
         "push": {
+          "description": "Each push kind's configuration, with the non-empty list of triggers that the server supports for it (§4.9).",
           "type": "object",
           "properties": {
             "webpush": {
               "type": "object",
               "properties": {
-                "key": {
+                "vapid_key": {
                   "type": "string"
+                },
+                "triggers": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "minItems": 1
                 }
               },
               "required": [
-                "key"
+                "vapid_key",
+                "triggers"
               ]
             },
-            "wake": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
+            "webhook": {
+              "type": "object",
+              "properties": {
+                "signature_keys": {
+                  "description": "Ed25519 public keys: whpk_ and the base64 of the raw 32 bytes (§4.9.4).",
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^whpk_"
+                  }
+                },
+                "triggers": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "minItems": 1
+                },
+                "modes": {
+                  "description": "The modes that the server offers: \"full\", \"thin\" (§4.9.4).",
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "signature_keys",
+                "triggers"
+              ]
+            }
+          },
+          "patternProperties": {
+            "^ext:": {
+              "type": "object",
+              "properties": {
+                "triggers": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "minItems": 1
+                }
+              },
+              "required": [
+                "triggers"
+              ]
             }
           }
         },
@@ -832,23 +885,19 @@
       "type": "object",
       "properties": {
         "kind": {
-          "description": "A key of server.push other than wake (§4.9).",
-          "type": "string",
-          "not": {
-            "const": "wake"
-          }
+          "description": "A key of server.push (§4.9.1).",
+          "type": "string"
         },
         "url": {
           "type": "string"
         },
-        "token": {
-          "type": "string"
-        },
         "push_id": {
+          "description": "webpush: an opaque ID that the payload carries (§4.9.3).",
           "type": "string",
           "pattern": "^[A-Za-z0-9_-]{1,64}$"
         },
-        "keys": {
+        "subscription_keys": {
+          "description": "webpush: the subscription's keys, as in PushSubscription.toJSON() (§4.9.3).",
           "type": "object",
           "properties": {
             "p256dh": {
@@ -863,11 +912,17 @@
             "auth"
           ]
         },
-        "wake": {
+        "triggers": {
+          "description": "Selects at least one trigger that the server supports for the kind (§4.9.2).",
           "type": "array",
+          "minItems": 1,
           "items": {
             "type": "string"
           }
+        },
+        "mode": {
+          "description": "webhook: one of server.push.webhook.modes (§4.9.4).",
+          "type": "string"
         }
       },
       "required": [
@@ -883,7 +938,7 @@
       },
       "then": {
         "required": [
-          "keys"
+          "subscription_keys"
         ]
       }
     },
@@ -1134,7 +1189,29 @@
       "type": "object"
     },
     "PushRegisterResult": {
-      "type": "object"
+      "description": "§4.9.1: the registration's state, for every kind; a webhook's also carries endpoint_id",
+      "type": "object",
+      "properties": {
+        "endpoint_id": {
+          "type": "string",
+          "pattern": "^[^.]+$"
+        },
+        "state": {
+          "enum": [
+            "verifying",
+            "on",
+            "paused",
+            "failing"
+          ]
+        },
+        "reason": {
+          "description": "Why the latest verification or delivery failed, while verifying, failing, or paused because deliveries failed (§4.9.1).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "state"
+      ]
     },
     "PushUnregisterResult": {
       "type": "object"
@@ -1669,7 +1746,8 @@
                 "server",
                 "user",
                 "pong",
-                "status"
+                "status",
+                "webhook"
               ]
             },
             {
@@ -1835,6 +1913,28 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "webhook"
+              }
+            },
+            "required": [
+              "method"
+            ]
+          },
+          "then": {
+            "required": [
+              "params"
+            ],
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/WebhookEvent"
+              }
+            }
+          }
         }
       ]
     },
@@ -1925,12 +2025,13 @@
           "room_update",
           "server",
           "status",
-          "user"
+          "user",
+          "webhook"
         ]
       }
     },
     "PushPayload": {
-      "description": "§4.9: the payload every push kind delivers",
+      "description": "§4.9.3: the payload of a webpush push",
       "type": "object",
       "properties": {
         "push_id": {
@@ -1959,7 +2060,10 @@
             }
           ]
         }
-      }
+      },
+      "required": [
+        "message"
+      ]
     },
     "StatusParams": {
       "description": "§4.5",
@@ -2023,6 +2127,172 @@
       "required": [
         "mute"
       ]
+    },
+    "WebhookEvent": {
+      "description": "§4.9.4: the params of a webhook call, or of a verification with only server and you",
+      "type": "object",
+      "properties": {
+        "server": {
+          "type": "string"
+        },
+        "you": {
+          "$ref": "#/$defs/OwnUser"
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "since": {
+          "$ref": "#/$defs/LogId"
+        },
+        "first_log_id": {
+          "$ref": "#/$defs/LogId"
+        },
+        "last_log_id": {
+          "$ref": "#/$defs/LogId"
+        },
+        "latest_log_id": {
+          "$ref": "#/$defs/LogId"
+        },
+        "token": {
+          "type": "string"
+        },
+        "token_expires": {
+          "$ref": "#/$defs/LogId"
+        },
+        "matches": {
+          "description": "Each message that the call carries, with every trigger that it matches (§4.9.4).",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "message_id": {
+                "type": "string"
+              },
+              "triggers": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "message_id",
+              "triggers"
+            ]
+          }
+        },
+        "skipped": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "messages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Message"
+          }
+        },
+        "reactions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ReactionSet"
+          }
+        },
+        "memberships": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Membership"
+          }
+        },
+        "rooms": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Room"
+          }
+        },
+        "joined": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Room"
+          }
+        },
+        "left": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RoomRef"
+          }
+        },
+        "users": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/User"
+          },
+          "description": "The complete current objects of the users that the call refers to"
+        },
+        "errors": {
+          "description": "An error call only: the error replies to a response (§4.9.4)",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ErrorResponse"
+          }
+        }
+      },
+      "required": [
+        "server",
+        "you"
+      ],
+      "dependentRequired": {
+        "token": [
+          "token_expires"
+        ]
+      },
+      "dependentSchemas": {
+        "latest_log_id": {
+          "description": "thin: rooms with only room_id and latest_log_id, and none of the fields of \"full\"",
+          "propertyNames": {
+            "not": {
+              "enum": [
+                "first_log_id",
+                "last_log_id",
+                "matches",
+                "messages",
+                "reactions",
+                "memberships",
+                "joined",
+                "left",
+                "users"
+              ]
+            }
+          },
+          "properties": {
+            "rooms": {
+              "type": "array",
+              "items": {
+                "propertyNames": {
+                  "enum": [
+                    "room_id",
+                    "latest_log_id"
+                  ]
+                },
+                "required": [
+                  "room_id",
+                  "latest_log_id"
+                ]
+              }
+            }
+          }
+        },
+        "errors": {
+          "description": "an error call: only server, you, and errors",
+          "propertyNames": {
+            "enum": [
+              "server",
+              "you",
+              "errors"
+            ]
+          }
+        }
+      }
     }
   }
 }
