@@ -234,10 +234,10 @@ A webhook bot:
     - Refresh the keys at most once a minute for each server. Anyone can
       send the bot a call with an unknown key, so a bot that connects for
       each one can be made to connect for every forged call.
-    - Answer `401` to a call that fails these checks. The server does not
-      retry a `4xx`, so the bot catches up from the next call's `since`
-      (step 14). Answer `410` for an account that the bot no longer serves,
-      which removes the registration.
+    - Answer `401` to a call that fails these checks. A server that follows
+      this recipe does not retry a `4xx`, so the bot catches up from the next
+      call's `since` (step 14). Answer `410` for an account that the bot no
+      longer serves, which removes the registration.
     - Answer `503` or `429`, with `Retry-After`, when the bot cannot take
       the call for now, such as while its storage is down. The server
       retries it.
