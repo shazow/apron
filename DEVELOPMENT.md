@@ -181,7 +181,10 @@ With `--webhook`, conform.py also serves a webhook (§4.9.4) at
 follows the flag. It answers the endpoint verification, then checks the
 signature and fields of the calls that the account's own join and a mention
 make, signs in with a call's `token`, answers a call with frames between empty
-lines, and answers another with a request that fails, for an error call. The
+lines, answers another with a request that fails, for an error call, and
+answers another with 503, then waits up to 10 seconds for its retry, which
+repeats the call's `webhook-id`, records, and `since` (a server that retries
+later skips the check). The
 server must accept the loopback URL, which a deployment SHOULD refuse, and the
 account must be allowed a webhook: `--bot-token TOKEN` signs in the webhook
 checks as such an account, and the other checks as before. Without

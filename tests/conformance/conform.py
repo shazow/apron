@@ -56,13 +56,13 @@ such as version 10's relay, and a webhook's registration. With --webhook,
 conform.py also serves a webhook at a loopback URL, which the server must
 allow (such as aprond's --push.allow-insecure), and checks its endpoint
 verification, the signature and fields of its calls, the call's token, the
-frames of an answer, and the error call after one that fails. An account that
-may register a webhook, such as one with the role bot, signs in for the
-webhook checks with --bot-token.
+frames of an answer, the error call after one that fails, and the retry of a
+call answered with 503. An account that may register a webhook, such as one
+with the role bot, signs in for the webhook checks with --bot-token.
 
 Not covered: completing an email sign-in, another authorization server's
 tokens, ext:oauth's identity provider, Web Push deliveries, a webhook's thin
-mode and retries, token rotation, compaction, and redaction.
+mode and its later retries, token rotation, compaction, and redaction.
 
 Run from the repository root:
   uv run tests/conformance/conform.py ws://127.0.0.1:8765
@@ -2432,7 +2432,7 @@ class WebhookEndpoint:
         assert challenge_response(webhook_key(c["key"]), c["endpoint_id"], c["challenge"]) == c["response"]
         self.requests, self.changed = [], threading.Condition()
         self.expected = {}  # path -> (endpoint ID, key) of the registration whose verifications it answers
-        self.answer = None  # a function of a call's frame to the bytes of a 2xx answer, or None for 204
+        self.answer = None  # a function of a call's frame to the bytes of a 2xx answer, a status, or None for 204
         endpoint = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
@@ -2457,9 +2457,14 @@ class WebhookEndpoint:
                                                                                  headers["webhook-challenge"])
                 elif endpoint.answer and isinstance(frame, dict):
                     answer = endpoint.answer(frame) or b""
-                self.send_response(200 if answer else 204)
+                status = answer if isinstance(answer, int) else 200 if answer else 204
+                answer = b"" if isinstance(answer, int) else answer
+                request["status"] = status
+                self.send_response(status)
                 for name, value in extra.items():
                     self.send_header(name, value)
+                if status >= 300:
+                    self.send_header("Content-Length", "0")
                 if answer:
                     self.send_header("Content-Type", "application/x-ndjson")
                     self.send_header("Content-Length", str(len(answer)))
@@ -2731,6 +2736,54 @@ async def _(run):
              f"errors has {len(replies)} error replies to the request {failing['id']}, not one: {shown(errors, 300)}")
         should(any("id" not in e for e in errors), f"errors has no error without id for the line that is not a frame: "
                                                     f"{shown(errors, 300)}")
+    finally:
+        endpoint.answer = None
+
+
+RETRY_WAIT = 10.0  # seconds that push.webhook.retry waits for a retry, whatever --wait
+
+
+@check("push.webhook.retry", "4.9.4", "with --webhook: a call that failed is retried with its webhook-id, its records, "
+       "and since, and with a new attempt and webhook-timestamp, signed again", needs=push_kind("webhook"))
+async def _(run):
+    endpoint, hook = webhook_endpoint(run), run.learned(run.hook, "no webhook passed its verification",
+                                                        "push.webhook.verify")
+    poster = await run.joined(name="Conformance poster")
+    mention = f"@{hook['user_id']} conformance: retried {secrets.token_hex(4)}"
+    failed = threading.Event()
+
+    def answer(frame):
+        if with_text(mention)(frame.get("params", {})) and not failed.is_set():
+            failed.set()
+            return 503  # without Retry-After
+        return None
+    endpoint.answer = answer
+    try:
+        start = len(endpoint.requests)
+        await run.post(poster, mention, mentions=[hook["user_id"]])
+        first = await endpoint.wait(call_to(hook["path"], with_text(mention)), start, WAIT * 3)
+        must(first, f"no call carried a message that mentions the account within {WAIT * 3:g}s")
+        must(first.get("status") == 503, "conform.py did not answer the first call with 503")
+        index = endpoint.requests.index(first)
+        retry = await endpoint.wait(call_to(hook["path"], with_text(mention)), index + 1, RETRY_WAIT)
+        if not retry:
+            raise Skip(f"no retry within {RETRY_WAIT:g}s of a call answered with 503: the server's retry schedule is "
+                       "longer than the check waits")
+        before, after = signed(run, first, "the first attempt"), signed(run, retry, "the retry")
+        must(retry["headers"].get("webhook-id") == first["headers"].get("webhook-id"),
+             f"the retry's webhook-id is {shown(retry['headers'].get('webhook-id'))}, not the first attempt's "
+             f"{shown(first['headers'].get('webhook-id'))}")
+        must(before.get("attempt") == 1 and after.get("attempt") == 2,
+             f"attempt went from {shown(before.get('attempt'))} to {shown(after.get('attempt'))}, not from 1 to 2")
+        for key in ("messages", "reactions", "memberships", "rooms", "joined", "left", "matches", "first_log_id",
+                    "last_log_id", "latest_log_id", "since"):
+            must(before.get(key) == after.get(key), f"the retry's {key} is {shown(after.get(key))}, not the first "
+                                                    f"attempt's {shown(before.get(key))}")
+        stamps = int(first["headers"]["webhook-timestamp"]), int(retry["headers"]["webhook-timestamp"])
+        must(stamps[1] >= stamps[0], f"the retry's webhook-timestamp {stamps[1]} is before the first attempt's "
+                                     f"{stamps[0]}")
+        must(isinstance(after.get("token"), str) and after["token"], "the retry carries no token")
+        run.info(f"the retry came {retry['at'] - first['at']:.1f}s after the first attempt")
     finally:
         endpoint.answer = None
 
