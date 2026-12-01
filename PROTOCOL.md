@@ -2340,8 +2340,8 @@ class PushRegistration {        // push_register params and result
 - Server policy decides which users may register each kind, such as only
   users who are not guests ([§3.2](#32-authentication)), or a `webhook` only
   for users with the role `bot` ([§3.3.4](#334-roles)).
-- Servers SHOULD accept only `https` push endpoints at external addresses.
-  They SHOULD check the address at each connection, and not follow redirects.
+- Servers SHOULD accept only an `https` `url` at an external address. They
+  SHOULD check the address at each connection, and not follow redirects.
 - Servers MAY drop the least recently renewed registrations above a
   server-defined number for each user.
 - Clients SHOULD unregister before they sign out. Servers MAY remove the
@@ -2601,13 +2601,13 @@ Registration:
   account registers the same `url` again.
 - After the `push_register` result, the server MUST verify the `url` with the
   [endpoint verification](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/extensions/endpoint-verification.md)
-  of Standard Webhooks. The server does not call a `url` until a
-  verification passes.
-- `state` is `"verifying"` until the first verification passes, or until the
-  server stops retrying it.
+  of Standard Webhooks. The server does not call the `url` until a
+  verification of it passes.
 - The body of a verification is a `webhook` notification with only `server`
   and `you`.
 - Servers SHOULD retry a verification that fails.
+- `state` is `"verifying"` until the first verification passes, or until the
+  server stops retrying it.
 - Registering again while `state` is `"verifying"` or `"failing"` starts a new
   verification, which replaces one that the server is still retrying.
 
@@ -2661,9 +2661,9 @@ Calls:
   [Standard Webhooks specification](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md)
   states, neither `endpoint_id` nor `webhook-id` contains `.` (the signed
   content joins them with `.`).
-- A retry of a call repeats the call's records and its `webhook-id`. Each
-  attempt carries its own `attempt` and `token`, and the time that the server
-  sent it as `webhook-timestamp`.
+- A retry of a call repeats the call's records, `since`, and `webhook-id`.
+  Each attempt carries its own `attempt`, `token`, and `webhook-timestamp`
+  (the time that the server sent it).
 
 Responses:
 
@@ -2679,8 +2679,8 @@ Responses:
   it allows, and does not send results. It refuses each request past that
   number.
 - The server skips a line that is not a frame.
-- The frames can do only what a call's `token` allows, whether or not the
-  call carried one.
+- The frames can do only what a call's `token` would allow, whether or not
+  the call carried one.
 - After it runs a response in which a request failed, or which held a line
   that is not a frame, the server sends an error call: a `webhook` call with
   only `server`, `you`, and `errors`.
@@ -3318,10 +3318,9 @@ server.
   that it does not own.
 - `write_url` is a credential that expires ([§4.8.3](#483-writes)). So only
   the sender can write an upload.
-- The rule for push endpoints ([§4.9.1](#491-registration)) checks for an
-  external address at each connection, and allows no redirects. So a URL that
-  later resolves to, or redirects to, an internal address cannot reach the
-  server's network (server-side request forgery, SSRF).
+- The checks of [§4.9.1](#491-registration), at each connection and without
+  redirects, keep a URL that later resolves to, or redirects to, an internal
+  address out of the server's network (server-side request forgery, SSRF).
 - Servers verify a webhook's `url` before they call it
   ([§4.9.4](#494-webhook)). A call carries private records and a bearer
   token. So the server sends them, and the load of its calls, only to a URL
