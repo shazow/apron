@@ -28,20 +28,31 @@ out empty ones. An entry that fits more than one goes in the first that fits.
 - `### Under consideration`: proposals that are not yet rules.
 
 Each entry is one arc: related changes together, such as a reworked sign-in,
-and unrelated changes apart. An entry has three parts:
+and unrelated changes apart. An entry has these parts:
 - A bold headline of a few plain words that names the subject, ending with a
-  colon inside the bold: **Sign-in speaks OAuth 2.1:**. Whoever made the change
-  recognizes it from the headline alone; "Four rules, now in writing" fails.
+  colon inside the bold: **Sign-in speaks OAuth 2.1:**. It names the area and
+  how it changed, not each change: "Push notification interface restructured",
+  not "Push configuration moves into each kind, and wake scopes become
+  triggers". Whoever made the change still recognizes it from the headline
+  alone; "Four rules, now in writing" fails.
 - One or two sentences: who is affected (clients, servers, or both, and which
-  ones), what they do differently, and why it matters. Leave the details to
-  PROTOCOL.md.
-- Links to the sections to read more, then to the PRs:
+  ones), what they do differently, and why it matters. In `### Breaking`, say
+  what an implementation of the previous version sees, such as "its pushes
+  stop when the registration expires". When a server can keep the previous
+  version working, say so in general terms, such as "without backward
+  compatibility on the server", and leave implementation settings out. Leave
+  the details to PROTOCOL.md.
+- Links to the one or two most relevant sections, then to the PRs:
   `[§4.10.1](PROTOCOL.md#4101-passkey-page) ([#115](https://github.com/shazow/apron/pull/115))`.
   The current version links to PROTOCOL.md. An older version links to
   PROTOCOL.md at its tag, so that section numbers match:
   `https://github.com/shazow/apron/blob/protocol-v9/PROTOCOL.md#4115-external`.
-- Optionally, under an entry with several renames, a short list with one
-  change a line: `` `old` → `new` ``. It keeps the sentences short.
+- Optionally, a short list under the entry. The sentences carry the arc: who
+  is affected, what they see, and why. Changes that are parallel and
+  mechanical, such as renamed fields, removed values, or new error codes, go
+  in the list, one a line, such as `` `old` → `new` ``. Use a list when three
+  or more such changes would otherwise make a long series of commas. Keep
+  anything that needs a reason or a condition in the sentences.
 
 Write as AGENTS.md says for PROTOCOL.md: short sentences, an explicit subject,
 and the same word for the same thing. Put the most consequential entry first in
