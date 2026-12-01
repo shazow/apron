@@ -52,18 +52,23 @@ uses up a code.
 
 Push (§4.9) is checked over a connection: server.push, push_register's state,
 triggers that the server does not support, and kinds that it does not offer,
-such as version 10's relay, and a webhook's registration. An account that may
-register a webhook, such as one with the role bot, signs in for the webhook
-checks with --bot-token.
+such as version 10's relay, and a webhook's registration. With --webhook,
+conform.py also serves a webhook at a loopback URL, which the server must
+allow (such as aprond's --push.allow-insecure), and checks its endpoint
+verification, the signature and fields of its calls, the call's token, the
+frames of an answer, and the error call after one that fails. An account that
+may register a webhook, such as one with the role bot, signs in for the
+webhook checks with --bot-token.
 
 Not covered: completing an email sign-in, another authorization server's
-tokens, ext:oauth's identity provider, Web Push deliveries, webhook calls,
-token rotation, compaction, and redaction.
+tokens, ext:oauth's identity provider, Web Push deliveries, a webhook's thin
+mode and retries, token rotation, compaction, and redaction.
 
 Run from the repository root:
   uv run tests/conformance/conform.py ws://127.0.0.1:8765
   uv run tests/conformance/conform.py wss://chat.example/ws --token SECRET
   uv run tests/conformance/conform.py wss://chat.example/ws --sign-in
+  uv run tests/conformance/conform.py ws://127.0.0.1:8765 --webhook --bot-token TOKEN
   uv run tests/conformance/conform.py wss://chat.example/ws --portal "node tests/conformance/portals/passkey.cjs" \\
       --json report.json
 """
@@ -75,6 +80,7 @@ import codecs
 import datetime
 import fnmatch
 import hashlib
+import hmac
 import http.server
 import ipaddress
 import itertools
@@ -530,6 +536,7 @@ class Run:
         self.person = Person() if args.sign_in else None  # --sign-in
         self.begun, self.pages, self.oauth, self.flows = {}, {}, {}, {}  # sign-in answers, kept for later checks
         self.burned = None  # whether a failed redemption used up a code on this server, once a sign-in tells
+        self.endpoint, self.hook = None, None  # --webhook: the loopback url, and the webhook that passed its verification
 
     def violate(self, key, text, group=None):
         """Record a broken rule. Violations of one group, such as one field of one schema, count as one, with the
@@ -2117,7 +2124,8 @@ async def _(run):
     must(not extra, f"body.text has {sorted(extra)!r} after the opening text, not only whole é: a cut inside a character?")
 
 
-# §4.9 push, over a client connection: server.push, registration, and triggers.
+# §4.9 push, over a client connection: server.push, registration, and triggers. With --webhook, a webhook too
+# (§4.9.4), at a loopback URL that conform.py serves.
 
 TRIGGERS = {"mentions", "private", "replies", "joined", "records"}
 STATES = ("on", "failing", "paused", "verifying")
@@ -2343,6 +2351,404 @@ async def _(run):
          f"registering again a webhook whose url does not answer returned state {again['state']!r}")
     _, reply = await conn.request("push_unregister", {"url": params["url"]})
     must(reply.get("result") == {}, f"push_unregister got {describe(reply)}, not result {{}}")
+
+
+# --webhook: a webhook at a loopback URL that conform.py serves (§4.9.4).
+
+# §4.9.4's example call, a test vector of v2a: the key that signed it, its endpoint ID, its headers, and its body.
+WEBHOOK_EXAMPLE = {
+    "key": "whpk_UGPbZjhyIvQnydGh/Q+Wb1vVexqu0D1rOnceurAF15k=", "endpoint_id": "wh_4f2kQ9xT",
+    "webhook-id": "msg_1724803200042_4f2kQ9xT", "webhook-timestamp": "1724803201",
+    "webhook-signature": "v2a,WVRZhe9Ens9ZXO3mhgMat8K0m5/l2uyIRzFBHL06yDsaNJ9bWFpZ6RjnpilhbHqo6D1kOJKLnvGGMX3CE4VqAg==",
+    "body": """{
+  "method": "webhook", "params": {
+    "server": "wss://chat.example/ws",
+    "you": {"user_id": "bot_ada", "name": "Ada's bot", "roles": ["bot"]},
+    "attempt": 1, "since": "1724802950113",
+    "first_log_id": "1724803200042", "last_log_id": "1724803200042",
+    "token": "apron_webhook_…", "token_expires": "1724804101000",
+    "matches": [{"message_id": "1724803200042", "triggers": ["mentions", "replies", "joined", "records"]}],
+    "messages": [
+      {
+        "message_id": "1724803200042", "log_id": "1724803200042", "room_id": "general",
+        "from": {"user_id": "alice", "name": "Alice", "roles": ["admin"]},
+        "reply_to": {
+          "message_id": "1724803100377", "log_id": "1724803100377", "room_id": "general",
+          "from": {"user_id": "bot_ada", "name": "Ada's bot", "roles": ["bot"]},
+          "body": {"text": "Sunny today, 21°C."}
+        },
+        "body": {"text": "@bot_ada and tomorrow?", "mentions": ["bot_ada"]}
+      }
+    ],
+    "rooms": [{"room_id": "general", "log_id": "1724790000000", "title": "General"}],
+    "users": [{"user_id": "alice", "name": "Alice", "roles": ["admin"]}]
+  }
+}""",
+}
+# Standard Webhooks' example of an endpoint verification with an asymmetric key.
+CHALLENGE_EXAMPLE = {
+    "key": "whpk_uWKK13PfwqyOgrqT0OrWKcS2uVD7e89+oUKnkoPjx7w=", "endpoint_id": "ep_2fVZdC8Kx9TR4ZoCqHWt3NnLgRb",
+    "challenge": "0njH7N3kV5eXPB+/eh+eoA2Ahvz2JgNp0iC/BLOl6yM=",
+    "response": "v2a,t0RDFhzk7OtVzgvMsjuXnodSWuby2BVX+zPqw2/ksUk=",
+}
+
+
+def v2a_verifies(header, keys, endpoint_id, msg_id, timestamp, body):
+    """Whether a webhook-signature header has a v2a signature by one of keys: Ed25519 over the SHA-256 of
+    endpoint_id.msg_id.timestamp.body (Standard Webhooks)."""
+    _, _, ed25519 = crypto()
+    content = hashlib.sha256(f"{endpoint_id}.{msg_id}.{timestamp}.".encode() + body).digest()
+    for signature in (header or "").split():
+        scheme, _, encoded = signature.partition(",")
+        try:
+            raw = base64.b64decode(encoded, validate=True) if scheme == "v2a" else None
+        except ValueError:
+            raw = None
+        for key in keys if raw else ():
+            try:
+                ed25519.Ed25519PublicKey.from_public_bytes(key).verify(raw, content)
+                return True
+            except Exception:  # InvalidSignature
+                pass
+    return False
+
+
+def challenge_response(key, endpoint_id, challenge):
+    """The webhook-challenge-response that answers a webhook-challenge for an asymmetric key (Standard Webhooks'
+    endpoint verification): the key's bytes, ".", and the endpoint ID, derived with "wev-v1", sign the challenge."""
+    verification_key = hmac.new(key + b"." + endpoint_id.encode(), b"wev-v1", hashlib.sha256).digest()
+    return "v2a," + base64.b64encode(hmac.new(verification_key, challenge.encode(), hashlib.sha256).digest()).decode()
+
+
+class WebhookEndpoint:
+    """A webhook's url on loopback (--webhook). It answers each endpoint verification for the endpoint ID and key
+    that it expects, answers each call as the running check chooses, and keeps every request."""
+
+    def __init__(self, address):
+        # The test vectors first, so that a signature that does not verify later is the server's.
+        e, c = WEBHOOK_EXAMPLE, CHALLENGE_EXAMPLE
+        assert v2a_verifies(e["webhook-signature"], [webhook_key(e["key"])], e["endpoint_id"], e["webhook-id"],
+                            e["webhook-timestamp"], e["body"].encode()), "§4.9.4's example call does not verify"
+        assert challenge_response(webhook_key(c["key"]), c["endpoint_id"], c["challenge"]) == c["response"]
+        self.requests, self.changed = [], threading.Condition()
+        self.expected = {}  # path -> (endpoint ID, key) of the registration whose verifications it answers
+        self.answer = None  # a function of a call's frame to the bytes of a 2xx answer, or None for 204
+        endpoint = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def do_POST(self):
+                body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                headers = {k.lower(): v for k, v in self.headers.items()}
+                try:
+                    frame = json.loads(body)
+                except ValueError:
+                    frame = None
+                request = {"path": self.path, "headers": headers, "body": body, "frame": frame, "at": time.time()}
+                answer, extra = b"", {}
+                if "webhook-challenge" in headers:
+                    # The registration's result, with the endpoint ID, can come after its verification.
+                    with endpoint.changed:
+                        endpoint.changed.wait_for(lambda: self.path in endpoint.expected, WAIT * 2)
+                        expected = endpoint.expected.get(self.path)
+                    if expected:
+                        extra["webhook-challenge-response"] = challenge_response(expected[1], expected[0],
+                                                                                 headers["webhook-challenge"])
+                elif endpoint.answer and isinstance(frame, dict):
+                    answer = endpoint.answer(frame) or b""
+                self.send_response(200 if answer else 204)
+                for name, value in extra.items():
+                    self.send_header(name, value)
+                if answer:
+                    self.send_header("Content-Type", "application/x-ndjson")
+                    self.send_header("Content-Length", str(len(answer)))
+                self.end_headers()
+                self.wfile.write(answer)
+                with endpoint.changed:
+                    endpoint.requests.append(request)
+                    endpoint.changed.notify_all()
+
+            def log_message(self, *args):
+                pass
+
+        host, _, port = address.rpartition(":")
+        self.server = http.server.ThreadingHTTPServer((host.strip("[]"), int(port)), Handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.base = f"http://{host}:{self.server.server_address[1]}"
+
+    def expect(self, path, endpoint_id, key):
+        with self.changed:
+            self.expected[path] = (endpoint_id, key)
+            self.changed.notify_all()
+
+    async def wait(self, match, start, timeout):
+        """The first request from start that matches, waiting up to timeout seconds, or None."""
+        def wait():
+            with self.changed:
+                found = lambda: next((r for r in self.requests[start:] if match(r)), None)
+                self.changed.wait_for(lambda: found() is not None, timeout)
+                return found()
+        return await asyncio.to_thread(wait)
+
+
+def webhook_endpoint(run):
+    if not run.args.webhook:
+        raise Skip("needs --webhook, and a server that calls a loopback URL")
+    run.endpoint = run.endpoint or WebhookEndpoint(run.args.webhook)
+    return run.endpoint
+
+
+def call_to(path, match=lambda params: True):
+    """A WebhookEndpoint.wait match: a call to path, not a verification, whose params match."""
+    return lambda r: (r["path"] == path and "webhook-challenge" not in r["headers"] and isinstance(r["frame"], dict)
+                      and isinstance(r["frame"].get("params"), dict) and match(r["frame"]["params"]))
+
+
+def with_text(text):
+    """A call_to match: a call that carries a message whose text has text."""
+    return lambda params: any(isinstance(m, dict) and text in str(m.get("body", {}).get("text", ""))
+                              for m in params.get("messages", []))
+
+
+def signed(run, request, what, hook=None):
+    """Fail unless a request to the webhook, of run.hook or hook, carries the headers of Standard Webhooks, with a
+    v2a signature by a key of server.push.webhook for its endpoint ID, and a webhook notification for its account as
+    its body (§4.9.4). Return the notification's params."""
+    hook, headers = hook or run.hook, request["headers"]
+    msg_id, timestamp = headers.get("webhook-id"), headers.get("webhook-timestamp")
+    must(msg_id and "." not in msg_id, f"{what}: webhook-id is {shown(msg_id)}: missing, or with a '.'")
+    must(timestamp and timestamp.isdigit() and abs(int(timestamp) - request["at"]) < 300,
+         f"{what}: webhook-timestamp {shown(timestamp)} is not the time that the server sent it, in seconds")
+    keys = [webhook_key(k) for k in run.server["push"]["webhook"].get("signature_keys", [])]
+    must(v2a_verifies(headers.get("webhook-signature"), [k for k in keys if k], hook["endpoint_id"], msg_id, timestamp,
+                      request["body"]),
+         f"{what}: webhook-signature {shown(headers.get('webhook-signature'))} has no v2a signature by a key of "
+         f"server.push.webhook.signature_keys for endpoint_id {hook['endpoint_id']}")
+    content_type = headers.get("content-type", "").split(";")[0].strip().lower()
+    must(content_type == "application/json", f"{what}: Content-Type is {shown(content_type)}, not application/json")
+    frame = request["frame"]
+    must(isinstance(frame, dict) and frame.get("method") == "webhook" and "id" not in frame,
+         f"{what}: the body is {shown(frame if frame is not None else request['body'].decode(errors='replace'))}, "
+         "not a webhook notification")
+    errors = run.schema.errors(frame, "ServerNotification")
+    must(not errors, f"{what}: the body does not match the schema, at {errors[0][0]}: {errors[0][2]}" if errors else "")
+    params = frame["params"]
+    must(params.get("you", {}).get("user_id") == hook["user_id"],
+         f"{what}: you is {shown(params.get('you'))}, not the account {hook['user_id']}")
+    return params
+
+
+@check("push.webhook.verify", "4.9.4", "with --webhook: a webhook is verifying until its url answers a signed endpoint "
+       "verification, then on", needs=push_kind("webhook"), setup=True)
+async def _(run):
+    endpoint = webhook_endpoint(run)
+    conn = await run.open_bot()
+    path = f"/conformance/{secrets.token_hex(6)}"
+    params = {"kind": "webhook", "url": endpoint.base + path, "triggers": ["mentions"]}
+    start = len(endpoint.requests)
+    _, reply = await conn.request("push_register", params)
+    await unless_policy(reply, "a webhook registration")
+    if code(reply) == CODES["invalid_params"]:
+        raise Skip(f"the server refused the loopback url {params['url']}, as it SHOULD outside tests: {describe(reply)}")
+    result = push_state(reply, "push_register")
+    endpoint_id = result.get("endpoint_id")
+    must(isinstance(endpoint_id, str) and endpoint_id and "." not in endpoint_id,
+         f"the result's endpoint_id is {shown(endpoint_id)}, not a string without '.'")
+    must(result["state"] == "verifying", f"a new webhook has state {result['state']!r}, not verifying")
+    hook = {"path": path, "url": params["url"], "endpoint_id": endpoint_id, "user_id": conn.you["user_id"]}
+    # A consumer answers with the newest key, which signature_keys lists first.
+    endpoint.expect(path, endpoint_id, webhook_key(run.server["push"]["webhook"]["signature_keys"][0]))
+    verification = await endpoint.wait(lambda r: r["path"] == path, start, WAIT * 3)
+    must(verification, f"no request reached the url within {WAIT * 3:g}s of the registration")
+    must("webhook-challenge" in verification["headers"],
+         "the first request to the url has no webhook-challenge: the server called it before a verification passed")
+    verified = signed(run, verification, "the verification", hook)
+    must(set(verified) == {"server", "you"}, f"the verification's params have {', '.join(sorted(verified))}, not only "
+                                             "server and you")
+    state = "verifying"
+    for _ in range(5):
+        await asyncio.sleep(WAIT / 2)
+        _, reply = await conn.request("push_register", params)
+        result = push_state(reply, "push_register again")
+        must(result.get("endpoint_id") == endpoint_id, "registering the url again changed endpoint_id")
+        state = result["state"]
+        if state != "verifying":
+            break
+    must(state == "on", f"after the url answered the verification, push_register again returned state {state!r}, "
+                        "not on" + (f" (reason {shown(result['reason'])})" if "reason" in result else ""))
+    run.hook = hook
+
+
+@check("push.webhook.call", "4.9.4", "with --webhook: the account's own join, and a mention, call the webhook, signed, "
+       "with matches, users, since, and a token that signs in", needs=push_kind("webhook"))
+async def _(run):
+    endpoint, hook = webhook_endpoint(run), run.learned(run.hook, "no webhook passed its verification",
+                                                        "push.webhook.verify")
+    advertised = set(push_triggers(run, "webhook"))
+    bot, member = await run.open_bot(), False
+    if run.has("rooms"):
+        start = len(endpoint.requests)
+        _, reply = await bot.request("room_set", {"title": "Conformance webhook"})
+        if "result" in reply:
+            room_id = reply["result"]["room_id"]
+            request = await endpoint.wait(call_to(hook["path"], lambda p: any(
+                isinstance(r, dict) and r.get("room_id") == room_id for r in p.get("rooms", []))), start, WAIT * 3)
+            must(request, f"the account created room {room_id}, a change to its own membership, and no call listed the "
+                          f"room in rooms within {WAIT * 3:g}s")
+            params = signed(run, request, "the call of the account's join")
+            must(any(r.get("room_id") == room_id for r in params.get("joined", [])),
+                 f"the call of the account's join lists room {room_id} in rooms but not in joined")
+        else:
+            run.info(f"the account could not create a room, so the call of its own join was not checked: "
+                     f"{describe(reply)}")
+        _, reply = await bot.request("room_join", {"room_id": run.room})
+        member = "result" in reply
+    poster = await run.joined(name="Conformance poster")
+    start = len(endpoint.requests)
+    text = f"@{hook['user_id']} conformance: a mention {secrets.token_hex(4)}"
+    _, message_id = await run.post(poster, text, mentions=[hook["user_id"]])
+    request = await endpoint.wait(call_to(hook["path"], with_text(text)), start, WAIT * 3)
+    must(request, f"no call carried message {message_id}, which mentions the account, within {WAIT * 3:g}s, while the "
+                  "account had a connection open")
+    params = signed(run, request, "the call")
+    must("latest_log_id" not in params, "the call of a webhook registered with the mode full is thin")
+    must(isinstance(params.get("attempt"), int) and params["attempt"] >= 1,
+         f"attempt is {shown(params.get('attempt'))}, not 1 or more")
+    messages = [m for m in params.get("messages", []) if isinstance(m, dict)]
+    log_ids = [int(m["log_id"]) for m in messages if str(m.get("log_id", "")).isdigit()]
+    must(log_ids == sorted(log_ids), "the call's messages are not in log_id order")
+    first, last = params.get("first_log_id"), params.get("last_log_id")
+    must(isinstance(first, str) and isinstance(last, str) and first.isdigit() and last.isdigit()
+         and all(int(first) <= n <= int(last) for n in log_ids),
+         f"first_log_id {shown(first)} and last_log_id {shown(last)} do not bound the call's messages")
+    matches = {m.get("message_id"): m.get("triggers") for m in params.get("matches", []) if isinstance(m, dict)}
+    must(set(matches) == {m.get("message_id") for m in messages},
+         f"matches lists {sorted(map(str, matches))}, not each message that the call carries")
+    expected = {"mentions"} | ({"joined", "records"} & advertised if member else set())
+    found = set(matches.get(message_id) or [])
+    must(expected <= found, f"matches gives message {message_id} the triggers {sorted(found)}, without "
+                            f"{', '.join(sorted(expected - found))}: every trigger that it matches, also those that the "
+                            "registration did not choose")
+    # since is where the latest earlier call ended, unless the server dropped records since.
+    earlier = [r["frame"]["params"] for r in endpoint.requests[:endpoint.requests.index(request)]
+               if call_to(hook["path"])(r) and r["headers"].get("webhook-id") != request["headers"].get("webhook-id")]
+    ends = [end for end in (p.get("last_log_id") or p.get("latest_log_id") for p in earlier) if end]
+    if "since" in params:
+        must(ends and params["since"] == ends[-1], f"since is {params['since']}, but the latest earlier call ended at "
+                                                   + (ends[-1] if ends else "none"))
+    elif ends:
+        run.info(f"the call has no since, after a call that ended at {ends[-1]}: the server dropped records since?")
+    warnings = []
+    users = [u for u in params.get("users", []) if isinstance(u, dict)]
+    ids = [u.get("user_id") for u in users]
+    poster_id = poster.you["user_id"]
+    if ids.count(poster_id) != 1:
+        warnings.append(f"users lists the author {poster_id} {ids.count(poster_id)} times, not once")
+    elif not isinstance(users[ids.index(poster_id)].get("name"), str):
+        warnings.append(f"users has the author {poster_id} without name, not as a complete object (§3.3.1)")
+    if hook["user_id"] in ids:
+        warnings.append("users lists the account itself, which you is")
+    if params.get("server") != run.args.url:
+        warnings.append(f"server is {shown(params.get('server'))}, not the address that the registration was made on, "
+                        f"{run.args.url}")
+    token, expires = params.get("token"), params.get("token_expires")
+    must(isinstance(token, str) and token, f"the call has no token: {shown(token)}")
+    must(isinstance(expires, str) and expires.isdigit() and int(expires) > time.time() * 1000,
+         f"token_expires {shown(expires)} is not a time to come, as a log_id")
+    conn = await run.open(auth=False)
+    _, reply = await conn.request("auth", {"scheme": "token", "token": token})
+    must(signed_in(reply) and reply["result"]["you"].get("user_id") == hook["user_id"],
+         f"auth with the call's token got {describe(reply)}, not the account {hook['user_id']}")
+    must("token" not in reply["result"], "auth with the call's token returned a token")
+    _, reply = await conn.request("me", {})
+    if "result" not in reply:
+        warnings.append(f"me, on a connection signed in with the call's token, got {describe(reply)}")
+    if warnings:
+        raise Warn("; ".join(warnings))
+
+
+@check("push.webhook.answer", "4.9.4", "with --webhook: the frames of a call's 2xx answer run in order, as the "
+       "account, with the empty lines between them skipped (§1)", needs=push_kind("webhook"))
+async def _(run):
+    endpoint, hook = webhook_endpoint(run), run.learned(run.hook, "no webhook passed its verification",
+                                                        "push.webhook.verify")
+    poster = await run.joined(name="Conformance poster")
+    tag = secrets.token_hex(4)
+    texts = [f"conformance: answer {tag} 1", f"conformance: answer {tag} 2"]
+    frames = [{"method": "message", "id": f"conformance-answer-{tag}-{i}", "params": {"room_id": run.room, "body": {"text": t}}}
+              for i, t in enumerate(texts, 1)]
+    answer = ("\n" + "\n\n".join(json.dumps(f) for f in frames) + "\n\n").encode()
+    mention = f"@{hook['user_id']} conformance: answer {tag}"
+    endpoint.answer = lambda frame: answer if with_text(mention)(frame.get("params", {})) else None
+    try:
+        start, posted = len(endpoint.requests), len(poster.frames)
+        await run.post(poster, mention, mentions=[hook["user_id"]])
+        request = await endpoint.wait(call_to(hook["path"], with_text(mention)), start, WAIT * 3)
+        must(request, f"no call carried a message that mentions the account within {WAIT * 3:g}s")
+        signed(run, request, "the call")
+        found = []
+        for t in texts:
+            i, snapshot = await poster.wait(lambda f: f.get("method") == "message" and isinstance(f.get("params"), dict)
+                                            and f["params"].get("body", {}).get("text") == t, posted, WAIT * 3)
+            must(snapshot, f"the answer {answer.decode()!r} posted no message {t!r} that the room received")
+            must(snapshot["params"].get("from", {}).get("user_id") == hook["user_id"],
+                 f"the answer's message came from {shown(snapshot['params'].get('from'))}, not the account")
+            found.append(i)
+        must(found == sorted(found), "the answer's two messages arrived out of order")
+        error = await endpoint.wait(call_to(hook["path"], lambda p: "errors" in p), start, WAIT)
+        must(not error, f"an answer of two frames that succeed, with empty lines, got an error call: "
+                        f"{shown(error['frame'] if error else None, 300)}")
+    finally:
+        endpoint.answer = None
+
+
+@check("push.webhook.error-call", "4.9.4", "with --webhook: an answer with a request that fails, and a line that is "
+       "not a frame, gets an error call", needs=push_kind("webhook"))
+async def _(run):
+    endpoint, hook = webhook_endpoint(run), run.learned(run.hook, "no webhook passed its verification",
+                                                        "push.webhook.verify")
+    poster = await run.joined(name="Conformance poster")
+    failing = {"method": "message", "id": f"conformance-fails-{secrets.token_hex(4)}",
+               "params": {"room_id": run.room, "body": {}}}  # a message without text: invalid_params (§3.5.1)
+    answer = (json.dumps(failing) + "\nconformance: a line that is not a frame\n").encode()
+    mention = f"@{hook['user_id']} conformance: failing answer {secrets.token_hex(4)}"
+    endpoint.answer = lambda frame: answer if with_text(mention)(frame.get("params", {})) else None
+    try:
+        start = len(endpoint.requests)
+        await run.post(poster, mention, mentions=[hook["user_id"]])
+        request = await endpoint.wait(call_to(hook["path"], with_text(mention)), start, WAIT * 3)
+        must(request, f"no call carried a message that mentions the account within {WAIT * 3:g}s")
+        error = await endpoint.wait(call_to(hook["path"], lambda p: "errors" in p), endpoint.requests.index(request),
+                                    WAIT * 3)
+        must(error, f"no error call within {WAIT * 3:g}s of the answer {answer.decode()!r}")
+        params = signed(run, error, "the error call")
+        must(set(params) == {"server", "you", "errors"}, f"the error call has {', '.join(sorted(params))}, not only "
+                                                          "server, you, and errors")
+        errors = [e for e in params["errors"] if isinstance(e, dict)]
+        replies = [e for e in errors if e.get("id") == failing["id"]]
+        must(len(replies) == 1 and isinstance(replies[0].get("error", {}).get("code"), int),
+             f"errors has {len(replies)} error replies to the request {failing['id']}, not one: {shown(errors, 300)}")
+        should(any("id" not in e for e in errors), f"errors has no error without id for the line that is not a frame: "
+                                                    f"{shown(errors, 300)}")
+    finally:
+        endpoint.answer = None
+
+
+@check("push.webhook.unregister", "4.9.1", "with --webhook: after push_unregister, a mention does not call the webhook",
+       needs=push_kind("webhook"))
+async def _(run):
+    endpoint, hook = webhook_endpoint(run), run.learned(run.hook, "no webhook passed its verification",
+                                                        "push.webhook.verify")
+    bot = await run.open_bot()
+    _, reply = await bot.request("push_unregister", {"url": hook["url"]})
+    must(reply.get("result") == {}, f"push_unregister got {describe(reply)}, not result {{}}")
+    run.hook = None
+    poster = await run.joined(name="Conformance poster")
+    start = len(endpoint.requests)
+    await run.post(poster, f"@{hook['user_id']} conformance: after unregistering", mentions=[hook["user_id"]])
+    request = await endpoint.wait(lambda r: r["path"] == hook["path"], start, WAIT)
+    must(not request, f"the url got a request after push_unregister: {shown(request['frame'] if request else None)}")
 
 
 # §4.10–§4.12 sign-in, without a person: begins, the sign-in pages' answers, and made-up codes and tokens.
@@ -3980,6 +4386,10 @@ async def main():
                              "'node tests/conformance/portals/passkey.cjs'")
     parser.add_argument("--origin", metavar="ORIGIN",
                         help="the Origin of a WebAuthn ceremony in the client (default: the server's own origin)")
+    parser.add_argument("--webhook", metavar="HOST:PORT", nargs="?", const="127.0.0.1:0",
+                        help="also register a webhook at a loopback URL that conform.py serves, on HOST:PORT "
+                             "(default: 127.0.0.1 and a free port), and check its verification, calls, and answers "
+                             "(§4.9.4); the server must allow the URL")
     parser.add_argument("--bot-token", metavar="TOKEN",
                         help="sign in the webhook checks with this token, of an account that may register a webhook, "
                              "such as one with the role bot (default: as the other checks)")
@@ -4014,6 +4424,8 @@ async def main():
         parser.error("the url is required")
     if args.wait <= 0 or args.repeat < 1:
         parser.error("--wait must be positive, and --repeat at least 1")
+    if args.webhook is not None and not re.fullmatch(r"[^\s/]+:[0-9]+", args.webhook):
+        parser.error("--webhook takes HOST:PORT, such as 127.0.0.1:8790, or nothing")
     WAIT, QUIET, SERVER_WAIT = args.wait, args.wait / 4, max(args.wait, PROMPT) * 5
     args.require = [name.strip() for names in args.require for name in names.split(",") if name.strip()]
     args.sign_in = args.sign_in or bool(args.portal)
@@ -4029,7 +4441,7 @@ async def main():
         if args.repeat > 1:
             print(f"Run {number} of {args.repeat}:", flush=True)
             # Each run learns afresh, and the checks of seen rules report only what this run saw.
-            run.server = run.room = run.message = run.new_room = None
+            run.server = run.room = run.message = run.new_room = run.hook = None
             run.setups, run.violations, run.judged, run.order, run.server_delays = {}, {}, {}, {}, []
         await run_checks(run, chosen, last, counts, results, number)
         if args.require:

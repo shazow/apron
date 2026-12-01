@@ -176,9 +176,34 @@ The `push.*` checks run over a connection: `server.push`, the `state` of
 does not offer, such as version 10's `relay`. A guest that the server's policy
 does not let register a kind skips its checks.
 
-An account that may register a webhook, such as one with the role `bot`,
-signs in for the webhook checks with `--bot-token TOKEN`, and the other checks
-as before.
+With `--webhook`, conform.py also serves a webhook (§4.9.4) at
+`http://127.0.0.1:<free port>/conformance/…`, or on the `HOST:PORT` that
+follows the flag. It answers the endpoint verification, then checks the
+signature and fields of the calls that the account's own join and a mention
+make, signs in with a call's `token`, answers a call with frames between empty
+lines, and answers another with a request that fails, for an error call. The
+server must accept the loopback URL, which a deployment SHOULD refuse, and the
+account must be allowed a webhook: `--bot-token TOKEN` signs in the webhook
+checks as such an account, and the other checks as before. Without
+`--webhook`, or when the server refuses the account or the URL, those checks
+skip. conform.py checks its own signing code against §4.9.4's example call
+and the example of Standard Webhooks' endpoint verification before it starts
+the webhook.
+
+For apron-server-go, give the role `bot` to an email address, and allow
+loopback URLs. aprond writes each email sign-in code to its log: propose a
+sign-in to the address with a `state`, then approve it with the code and the
+`state` (§4.11), and pass the token of the result:
+
+```sh
+go run ./cmd/aprond --addr 127.0.0.1:8080 --store memory --upload.dir "$(mktemp -d)" \
+  --email.enable --email.sender log --push.allow-insecure --role bot=bot@conformance.invalid &
+uv run apron/tests/conformance/conform.py ws://localhost:8080/ws --webhook --bot-token "$TOKEN"
+```
+
+For apron-server-cloudflare, listen on a fixed port that `WEBHOOK_DEV_URLS`
+allows, such as `--webhook 127.0.0.1:8790` with
+`--var WEBHOOK_DEV_URLS:http://127.0.0.1:8790/`, and a bot's token.
 
 ### Client driver
 
