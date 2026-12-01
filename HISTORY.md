@@ -40,6 +40,8 @@ and unrelated changes apart. An entry has three parts:
   The current version links to PROTOCOL.md. An older version links to
   PROTOCOL.md at its tag, so that section numbers match:
   `https://github.com/shazow/apron/blob/protocol-v9/PROTOCOL.md#4115-external`.
+- Optionally, under an entry with several renames, a short list with one
+  change a line: `` `old` → `new` ``. It keeps the sentences short.
 
 Write as AGENTS.md says for PROTOCOL.md: short sentences, an explicit subject,
 and the same word for the same thing. Put the most consequential entry first in
@@ -65,8 +67,13 @@ PROTOCOL.md's front matter (`version`, `updated`) matches it.
 
 ### Breaking
 
-- **Push configuration moves into each kind, and wake scopes become triggers:** Servers list each kind's own `triggers` in its configuration in `server.push`, and the VAPID key in `webpush.vapid_key`, in place of `server.push.wake` and `webpush.key`. Clients register with `triggers` and, for Web Push, `subscription_keys`, in place of `wake` and `keys`, and servers refuse a `triggers` list with none that they support, such as an empty one, with `invalid_params`. [§4.9.2](PROTOCOL.md#492-triggers), [§4.9.3](PROTOCOL.md#493-web-push) ([#143](https://github.com/shazow/apron/pull/143))
-- **`relay` and `badge` retire:** Native apps that registered `relay` register `webpush` instead. Clients no longer get pushes that only update `unread`, since `badge` is gone and every Web Push payload carries `message`. [§4.9.3](PROTOCOL.md#493-web-push) ([#143](https://github.com/shazow/apron/pull/143))
+- **Push configuration moves into each kind, and wake scopes become triggers:** Each push kind lists its own triggers, and clients register with the new names. A v10 client cannot subscribe or renew its registration on a server without the old names, so its pushes stop when the registration expires. Servers can keep the old names beside the new ones while v10 clients remain. [§4.9.2](PROTOCOL.md#492-triggers), [§4.9.3](PROTOCOL.md#493-web-push) ([#143](https://github.com/shazow/apron/pull/143))
+  - `server.push.wake` → `server.push.<kind>.triggers`
+  - `webpush.key` → `webpush.vapid_key`
+  - `push_register` `wake` → `triggers`
+  - `push_register` `keys` → `subscription_keys` (Web Push)
+  - a `wake` that selects nothing, which woke for nothing → `invalid_params`
+- **`relay` and `badge` retire:** A v11 server refuses `relay`, so native apps that registered it get no pushes until they register `webpush` instead. Clients no longer get pushes that only update `unread`, since `badge` is gone and every Web Push payload carries `message`. [§4.9.3](PROTOCOL.md#493-web-push) ([#143](https://github.com/shazow/apron/pull/143))
 
 ### New
 
