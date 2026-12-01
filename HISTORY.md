@@ -93,6 +93,7 @@ PROTOCOL.md's front matter (`version`, `updated`) matches it.
 ### Changed
 
 - **Push registrations report their state:** Servers return `state` in every `push_register` result: `"on"`, `"failing"`, `"paused"`, or, for a webhook, `"verifying"`. An optional `reason` says why the latest verification or delivery failed, so that clients can show the user why pushes fail. [§4.9.1](PROTOCOL.md#491-registration) ([#143](https://github.com/shazow/apron/pull/143))
+- **Push endpoints are checked at each connection:** Servers check that a push endpoint's address is external each time that they connect, and do not follow redirects, so a URL that later resolves or redirects to an internal address cannot reach the server's network. [§4.9.1](PROTOCOL.md#491-registration), [§5.5](PROTOCOL.md#55-network-privacy-and-server-requests) ([#143](https://github.com/shazow/apron/pull/143))
 - **Byte streams skip empty lines:** Clients and servers on a byte-stream transport, such as TCP or stdio, skip empty lines, so that a stray newline does not cause an error. [§1](PROTOCOL.md#1-transport--framing) ([#143](https://github.com/shazow/apron/pull/143))
 
 ### Clarified

@@ -2340,8 +2340,8 @@ class PushRegistration {        // push_register params and result
 - Server policy decides which users may register each kind, such as only
   users who are not guests ([§3.2](#32-authentication)), or a `webhook` only
   for users with the role `bot` ([§3.3.4](#334-roles)).
-- Servers SHOULD accept only `https` push endpoints that resolve to addresses
-  that are not internal.
+- Servers SHOULD accept only `https` push endpoints at external addresses.
+  They SHOULD check the address at each connection, and not follow redirects.
 - Servers MAY drop the least recently renewed registrations above a
   server-defined number for each user.
 - Clients SHOULD unregister before they sign out. Servers MAY remove the
@@ -2502,13 +2502,13 @@ Host: bot.example
 Content-Type: application/json
 webhook-id: msg_1724803200042_4f2kQ9xT
 webhook-timestamp: 1724803201
-webhook-signature: v2a,I13si62/sZBqNgseDqmfR4TyJBxrE1mnJfzKr+C2iplSQmoN3T+wFnMFO8+ZL+voRPh8JjsuA+QMiAHSCW3wBw==
+webhook-signature: v2a,WVRZhe9Ens9ZXO3mhgMat8K0m5/l2uyIRzFBHL06yDsaNJ9bWFpZ6RjnpilhbHqo6D1kOJKLnvGGMX3CE4VqAg==
 
 {
   "method": "webhook", "params": {
     "server": "wss://chat.example/ws",
     "you": {"user_id": "bot_ada", "name": "Ada's bot", "roles": ["bot"]},
-    "attempt": 1, "since": "1724803100377",
+    "attempt": 1, "since": "1724802950113",
     "first_log_id": "1724803200042", "last_log_id": "1724803200042",
     "token": "apron_webhook_…", "token_expires": "1724804101000",
     "matches": [{"message_id": "1724803200042", "triggers": ["mentions", "replies", "joined", "records"]}],
@@ -2547,7 +2547,7 @@ An error call, after a response in which two requests failed:
 
 ```ts
 class WebhookConfig {           // server.push.webhook
-  signature_keys: string[];     // the server's Ed25519 public keys, newest first: "whpk_" and the base64 of the raw 32 bytes
+  signature_keys: string[];     // the server's base64-encoded Ed25519 public keys
   triggers: string[];           // the triggers that the server supports (§4.9.2)
   modes?: string[] = ["full"];  // the modes that the server offers: "full", "thin"
 }
@@ -2585,7 +2585,7 @@ class Webhook {                 // params of a webhook call or verification
   memberships?: Membership[];
   joined?: Room[];              // changes to the account's rooms, as in room_update (§4.2.3)
   left?: {room_id: string}[];
-  users?: User[];               // the complete current objects of the users that the call refers to
+  users?: User[];               // the complete current objects of the users other than you that the call refers to
 
   // error calls only
   errors?: ErrorReply[];        // error replies to the previous response
@@ -2594,13 +2594,17 @@ class Webhook {                 // params of a webhook call or verification
 
 Registration:
 
+- `signature_keys` lists the server's Ed25519 public keys, newest first. Each
+  key is `whpk_` and the base64 of its raw 32 bytes.
 - The server chooses an `endpoint_id` for each registration. It is unique
-  among the server's webhooks, and stays the same when the account registers
-  the same `url` again.
-- After the `push_register` result and before its first call, the server MUST
-  verify the `url` with the
+  among the server's webhooks, is not reused, and stays the same when the
+  account registers the same `url` again.
+- After the `push_register` result, the server MUST verify the `url` with the
   [endpoint verification](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/extensions/endpoint-verification.md)
-  of Standard Webhooks. `state` is `"verifying"` until the `url` passes.
+  of Standard Webhooks. The server does not call a `url` until a
+  verification passes.
+- `state` is `"verifying"` until the first verification passes, or until the
+  server stops retrying it.
 - The body of a verification is a `webhook` notification with only `server`
   and `you`.
 - Servers SHOULD retry a verification that fails.
@@ -2610,8 +2614,8 @@ Registration:
 Triggers:
 
 - A membership record that changes the account's own membership always
-  calls the webhook. The call carries the record's room in `joined` or
-  `left`.
+  calls the webhook. The call lists the record's room in `rooms`. A `"full"`
+  call also lists the room in `joined` or `left`.
 
 Calls:
 
@@ -2631,17 +2635,21 @@ Calls:
 - Servers SHOULD send each `reply_to` as a full snapshot
   ([§3.5.4](#354-references)).
 - `users` SHOULD hold the complete current objects
-  ([§3.3.1](#331-user-objects)) of the users that the call refers to, each one
-  time.
-- `since` is the `last_log_id` or `latest_log_id` of the previous call that
-  carried one, also of a call that failed. The server leaves it out when it
-  did not send records that called the webhook after that call.
-- When `since` is absent, or is past where the account last read, the account
-  reads `history` from its place ([§4.3.5](#435-replay-and-recovery)).
+  ([§3.3.1](#331-user-objects)) of the users other than `you` that the call
+  refers to, each one time.
+- `since` is the `last_log_id` or `latest_log_id` of the latest earlier call
+  that carried either one, also if that call failed.
+- The server omits `since` when the server dropped records that called the
+  webhook after the call that `since` would refer to, such as for a limit or
+  after a restart.
+- When `since` is absent, or is past the account's last read position, the
+  account reads `history` from that position
+  ([§4.3.5](#435-replay-and-recovery)).
 - The account MAY sign in with `token` ([§3.2.1](#321-bearer-tokens)) until
   `token_expires`. The token does not replace any existing long-lived tokens.
-- An `auth` with the call's `token` does not return a `token`. Servers MAY
-  close a connection that signed in with it after `token_expires`.
+- An `auth` with the call's `token` does not return a `token`. Servers SHOULD
+  close a connection that signed in with the call's `token` after
+  `token_expires`.
 - The call's `token` SHOULD allow at least `message`, `reactions`,
   `activity`, `history`, and `room_leave` in the account's rooms and in the
   rooms that the call lists in `rooms`. It SHOULD also allow `room_list` and
@@ -2652,7 +2660,9 @@ Calls:
   [Standard Webhooks specification](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md)
   states, neither `endpoint_id` nor `webhook-id` contains `.` (the signed
   content joins them with `.`).
-- `webhook-id` is the same on each retry of a call.
+- A retry of a call repeats the call's records and its `webhook-id`. Each
+  attempt carries its own `attempt` and `token`, and the time that the server
+  sent it as `webhook-timestamp`.
 
 Responses:
 
@@ -2668,8 +2678,8 @@ Responses:
   it allows, and does not send results. It refuses each request past that
   number.
 - The server skips a line that is not a frame.
-- If the call carried a `token`, the frames can do only what the `token`
-  allows.
+- The frames can do only what a call's `token` allows, whether or not the
+  call carried one.
 - After it runs a response in which a request failed, or which held a line
   that is not a frame, the server sends an error call: a `webhook` call with
   only `server`, `you`, and `errors`.
@@ -3307,12 +3317,21 @@ server.
   that it does not own.
 - `write_url` is a credential that expires ([§4.8.3](#483-writes)). So only
   the sender can write an upload.
-- The rule against push endpoints at internal addresses
-  ([§4.9.1](#491-registration)) prevents server-side request forgery (SSRF)
-  against the server's network.
+- The rule for push endpoints ([§4.9.1](#491-registration)) checks for an
+  external address at each connection, and allows no redirects. So a URL that
+  later resolves to, or redirects to, an internal address cannot reach the
+  server's network (server-side request forgery, SSRF).
 - Servers verify a webhook's `url` before they call it
-  ([§4.9.4](#494-webhook)). So an account cannot aim the server's calls, and
-  their load, at a URL that does not answer for it.
+  ([§4.9.4](#494-webhook)). A call carries private records and a bearer
+  token. So the server sends them, and the load of its calls, only to a URL
+  that answers for the account.
+- A call is signed for the account's own `endpoint_id`, with a timestamp
+  ([§4.9.4](#494-webhook)). So an account that checks the signature and the
+  timestamp knows that the call, `roles` included, comes from its server, and
+  is not an old call replayed.
+- A call's `token` expires, and the frames of a response can do only what a
+  call's `token` allows ([§4.9.4](#494-webhook)). So a `url` that changes
+  hands gains little.
 - Clients drop push payloads with an unknown `push_id` ([§4.9.3](#493-web-push)).
   So stale pushes for a removed account, and forged pushes to a known endpoint,
   show no notification.
