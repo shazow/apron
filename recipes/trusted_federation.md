@@ -351,10 +351,11 @@ Acting as remote users:
 - These requests follow the rules for that user. For example, only the remote
   user who sent a message can save it ([§4.4](../PROTOCOL.md#44-edit)).
 - A link acts only in rooms that it has joined, threads included, so never
-  in a thread that not every member of its room can see. The
-  error for any other room, `denied`, or `invalid_params` for a room that the
-  link cannot see ([§1.1](../PROTOCOL.md#11-envelope-and-replies)), carries
-  `"data": {"ext": {"remote": "not_joined"}}`.
+  in a thread that not every member of its room can see. The error for
+  any other room that the link can see, `denied`, carries
+  `"data": {"ext": {"remote": "not_joined"}}`. A room that the link cannot
+  see gets `invalid_params`, as an unknown room does
+  ([§1.1](../PROTOCOL.md#11-envelope-and-replies)).
 - A remote user's first write in a room joins it to the room
   ([§4.2.2](../PROTOCOL.md#422-membership)), also after it left. In a thread,
   it also joins the rooms above that the user needs in order to see the
