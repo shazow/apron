@@ -24,7 +24,8 @@ a server across a slow link.
 IDs are <scheme or area>.<area>.<name>, where the middle area is an attacker of
 the threat model (A1 to A5) or a plain area such as shape: external.A3.verifier,
 core.shape.server-frame. --list prints them. --only runs the checks whose IDs
-match a glob, --scheme one sign-in scheme's profile and the core checks, and
+match a glob, --exclude leaves out those that match one, --scheme runs one
+sign-in scheme's profile and the core checks, and
 --json writes a report for CI. A refusal by the server's policy, such as a
 guest who may only read, skips a check with the server's message.
 
@@ -831,7 +832,7 @@ def check(id, ref, title, needs=None, schemes=None, setup=False):
     """Register a check. id is stable: <scheme or area>.<area>.<name>, where the middle area is an attacker of the
     threat model (A1 to A5) or a plain area such as shape. ref is the PROTOCOL.md section. schemes overrides the
     profiles (--scheme) that the check belongs to. A setup check learns what later checks use, such as the default
-    room, so it also runs, unreported, when --only or --scheme leaves it out."""
+    room, so it also runs, unreported, when --only, --exclude or --scheme leaves it out."""
     assert re.fullmatch(r"[a-z0-9:]+\.[A-Za-z0-9-]+\.[a-z0-9-]+", id), id
     assert all(c.id != id for c in CHECKS), id
 
@@ -4424,6 +4425,8 @@ def write_junit(path, args, results, counts):
 def selected(args, item):
     if args.scheme and item.schemes and not item.schemes & set(args.scheme):
         return False
+    if args.exclude and any(fnmatch.fnmatchcase(item.id, pattern) for pattern in args.exclude):
+        return False
     return not args.only or any(fnmatch.fnmatchcase(item.id, pattern) for pattern in args.only)
 
 
@@ -4449,6 +4452,8 @@ async def main():
     parser.add_argument("--json", metavar="PATH", help="write the results to PATH as JSON")
     parser.add_argument("--only", metavar="PATTERN", action="append",
                         help="run only the checks whose ID matches this glob, such as 'external.A3.*'; repeatable")
+    parser.add_argument("--exclude", metavar="PATTERN", action="append",
+                        help="leave out the checks whose ID matches this glob, such as 'push.*'; repeatable")
     parser.add_argument("--scheme", metavar="NAME", action="append", choices=sorted(KNOWN["auth scheme"]),
                         help="run only this sign-in scheme's profile, and the core checks; repeatable")
     parser.add_argument("--wait", metavar="SECONDS", type=float, default=WAIT,
@@ -4488,7 +4493,7 @@ async def main():
         print(f"note: {SCHEMA_PATH} not found; frames are not validated against the schema")
     chosen = [item for item in CHECKS if selected(args, item)]
     if not chosen:
-        parser.error("no check matches --only and --scheme")
+        parser.error("no check matches --only, --exclude and --scheme")
     last = CHECKS.index(chosen[-1])
     for number in range(1, args.repeat + 1):
         if args.repeat > 1:

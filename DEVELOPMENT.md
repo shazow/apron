@@ -72,6 +72,8 @@ seconds before its check fails.
 
 - `--only PATTERN` runs the checks whose IDs match a glob, such as
   `'external.A3.*'`. It repeats.
+- `--exclude PATTERN` leaves out the checks whose IDs match a glob, such as
+  `'push.*'`. It repeats, and wins over `--only`.
 - `--scheme NAME` runs one sign-in scheme's profile, and the core checks. It
   repeats.
 - `--trace` prints the frames that each connection of a failed check sent and
@@ -173,8 +175,10 @@ uv run apron/tests/conformance/conform.py ws://localhost:8787/ \
 
 The `push.*` checks run over a connection: `server.push`, the `state` of
 `push_register`, triggers that the server does not support, and kinds that it
-does not offer, such as version 10's `relay`. A guest that the server's policy
-does not let register a kind skips its checks.
+does not offer, such as version 10's `relay`. A server without `server.push`
+skips them all, and one without a kind skips that kind's checks. A guest that
+the server's policy does not let register a kind skips its checks.
+`--exclude 'push.*'` leaves them out on a server whose push isn't ready.
 
 With `--webhook`, conform.py also serves a webhook (§4.9.4) at
 `http://127.0.0.1:<free port>/conformance/…`, or on the `HOST:PORT` that
