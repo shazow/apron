@@ -2361,7 +2361,8 @@ push or a webhook call. The result reports how deliveries go:
   and when the server stops delivering to a failing registration.
 - `state` is `"paused"` while server policy stops the deliveries, such as
   when the account's owner pauses them.
-- `state` is `"on"` otherwise.
+- When more than one state applies, `state` is the first of `"paused"`,
+  `"verifying"`, and `"failing"`. Otherwise it is `"on"`.
 - `reason` (optional) says why the latest verification or delivery failed.
   It comes only while `state` is `"verifying"` or `"failing"`, or `"paused"`
   when the server paused the deliveries because they failed.
@@ -2383,7 +2384,8 @@ push or a webhook call. The result reports how deliveries go:
     ([§3.5.4](#354-references)).
   - `joined`: new messages in rooms that the user joined.
   - `records`: every record of the rooms that the user joined: message
-    snapshots, reactions, memberships, and room records.
+    snapshots, reactions, memberships, and room records. It is for a kind
+    whose deliveries carry any record, such as `webhook`.
 - Servers advertise for each kind only the triggers that they implement. They
   SHOULD advertise only those that every user who may register the kind can
   use.
@@ -2478,7 +2480,7 @@ class PushPayload {
 #### 4.9.4 Webhook
 
 A webhook lets an account that runs only when called, such as a bot on a
-serverless host, keep no connection open. The server sends the records that
+serverless host, work without an open connection. The server sends the records that
 concern the account in HTTPS calls that follow
 [Standard Webhooks](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md),
 and the account can answer with frames.
@@ -2585,7 +2587,7 @@ class Webhook {                 // params of a webhook call or verification
   memberships?: Membership[];
   joined?: Room[];              // changes to the account's rooms, as in room_update (§4.2.3)
   left?: {room_id: string}[];
-  users?: User[];               // the complete current objects of the users other than you that the call refers to
+  users?: User[];               // the users that the call refers to
 
   // error calls only
   errors?: ErrorReply[];        // error replies to the previous response
@@ -2599,7 +2601,8 @@ Registration:
 - The server chooses an `endpoint_id` for each registration. It is unique
   among the server's webhooks, is not reused, and stays the same when the
   account registers the same `url` again.
-- After the `push_register` result, the server MUST verify the `url` with the
+- After the `push_register` result of a new registration, the server MUST
+  verify the `url` with the
   [endpoint verification](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/extensions/endpoint-verification.md)
   of Standard Webhooks. The server does not call the `url` until a
   verification of it passes.
@@ -2629,7 +2632,7 @@ Calls:
 - With `"thin"`, `rooms` lists each room that has a record that called the
   webhook, with only its `room_id` and `latest_log_id`
   ([§4.2.1](#421-listing)). A thin call covers every record that was
-  committed before the server sent it.
+  committed before the server first sent it.
 - `matches` has an entry for each message that the call carries. Its
   `triggers` lists every trigger that the message matches, also one that the
   registration did not choose.
@@ -2661,9 +2664,9 @@ Calls:
   [Standard Webhooks specification](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md)
   states, neither `endpoint_id` nor `webhook-id` contains `.` (the signed
   content joins them with `.`).
-- A retry of a call repeats the call's records, `since`, and `webhook-id`.
-  Each attempt carries its own `attempt`, `token`, and `webhook-timestamp`
-  (the time that the server sent it).
+- A retry of a call repeats the call's params and `webhook-id`. Each attempt
+  carries its own `attempt`, `token`, `token_expires`, and
+  `webhook-timestamp` (the time that the server sent it).
 
 Responses:
 
@@ -2681,13 +2684,13 @@ Responses:
 - The server skips a line that is not a frame.
 - The frames can do only what a call's `token` would allow, whether or not
   the call carried one.
-- After it runs a response in which a request failed, or which held a line
-  that is not a frame, the server sends an error call: a `webhook` call with
-  only `server`, `you`, and `errors`.
+- After it runs a response in which a request failed, or which held a
+  non-empty line that is not a frame, the server sends an error call: a
+  `webhook` call with only `server`, `you`, and `errors`.
 - `errors` holds the error replies ([§1.1](#11-envelope-and-replies)) to that
   response: one with the request's `id` for each request that failed, also
   one that the `token` did not allow or that was past the number allowed, and
-  one without `id` for each line that is not a frame.
+  one without `id` for each non-empty line that is not a frame.
 - The server does not retry an error call, and ignores its response.
 - The server MAY leave out errors from an error call, such as to limit its
   size.

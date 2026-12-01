@@ -204,7 +204,7 @@ A webhook bot:
       ([§4.9.3](../PROTOCOL.md#493-web-push)). A bot that wants fewer calls
       changes its `triggers`.
     - Send the `rooms`, the `users`, and each `reply_to` as they are when the
-      server sends the call. The bot merges later records over them as any
+      server first sends the call. The bot merges later records over them as any
       record ([§2.3](../PROTOCOL.md#23-records-and-replay)).
     - When one call carries several snapshots of a message, such as the
       message and its edit, its entry in `matches` holds the triggers that
