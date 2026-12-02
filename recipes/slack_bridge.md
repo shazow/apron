@@ -43,8 +43,8 @@ When Apron hosts the room, the bridge is a **mirror**:
 1. The Apron server invites the bridge, and the Slack channel is the bridge's
    mirror room.
 2. The bridge reads the room through its link. A webhook call wakes it when
-   the room changes (push kind `webhook`, protocol v11, in progress), so it
-   can run serverless. It posts each record to Slack.
+   the room changes ([§4.9.4](../PROTOCOL.md#494-webhook)), so it can run
+   serverless. It posts each record to Slack.
 3. A Slack user's message is an act-as request through the link, from a
    remote user such as `U0BOB@bridge.example`. A linked user shows as a
    remote user too, beside their own Apron account: a link acts only as
@@ -157,7 +157,7 @@ Decisions:
    server, an account has at most 8 connections, and an address 30 a minute,
    so a connection for each Slack event fails in a busy channel. A small
    extension, a POST of frames that returns their results, would fix it, and
-   answers the same open question of the bots recipe. Until then, one Durable
+   answers the same open question of the [bots recipe](bot.md). Until then, one Durable
    Object holds the link's connection for a short time.
 10. **Moderation across the bridge:** keep each side's deletes of the other
     side's messages as local hides, or let a Slack admin link to delete on
@@ -165,11 +165,6 @@ Decisions:
 
 Smaller gaps in Apron:
 
-- **Webhook tokens for links.** The v11 bots recipe suggests that a webhook
-  call's token only posts, reacts, shows typing, and reads `history`. A link
-  that connects back after a call also needs `room_list`, `room_join`,
-  `room_leave`, `me`, and `room_set`. The federation and bots recipes could
-  say that a link's call token allows everything the link may do.
 - **Full webhook calls for links.** The federation recipe asks links for
   calls that only knock. A call with the records would save the bridge a
   connection when it only posts to Slack.
