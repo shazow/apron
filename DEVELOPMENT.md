@@ -175,10 +175,14 @@ uv run apron/tests/conformance/conform.py ws://localhost:8787/ \
 ### Push and webhooks
 
 The `push.*` checks run over a connection: `server.push`, the `state` of
-`push_register`, triggers that the server does not support, and kinds that it
-does not offer, such as version 10's `relay`. A server without `server.push`
-skips them all, and one without a kind skips that kind's checks. A guest that
-the server's policy does not let register a kind skips its checks.
+`push_register`, a registration for the trigger `unread` where
+`server.push.webpush` lists it, triggers that the server does not support, and
+kinds that it does not offer, such as version 10's `relay`. They also
+unregister by `kind`, which removes all of the user's registrations of each
+kind, and with neither `url` nor `kind`, which is `invalid_params`. A server
+without `server.push` skips them all, and one without a kind skips that kind's
+checks. A guest that the server's policy does not let register a kind skips
+its checks.
 `--exclude 'push.*'` leaves them out on a server whose push isn't ready.
 
 With `--webhook`, conform.py also serves a webhook (§4.9.4) at

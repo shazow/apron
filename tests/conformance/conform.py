@@ -52,8 +52,9 @@ sign-in. That is about ten sign-ins, and more on a server where a failed try
 uses up a code.
 
 Push (§4.9) is checked over a connection: server.push, push_register's state,
-triggers that the server does not support, and kinds that it does not offer,
-such as version 10's relay, and a webhook's registration. With --webhook,
+the trigger unread, triggers that the server does not support, and kinds that
+it does not offer, such as version 10's relay, unregistering by kind, and a
+webhook's registration. With --webhook,
 conform.py also serves a webhook at a loopback URL, which the server must
 allow (such as aprond's --push.allow-insecure), and checks its endpoint
 verification, the signature and fields of its calls, the call's token, the
@@ -2278,6 +2279,22 @@ async def _(run):
     must(reply.get("result") == {}, f"push_unregister got {describe(reply)}, not result {{}}")
 
 
+@check("push.webpush.unread-register", "4.9.2", "a webpush registration for the trigger unread alone returns its state",
+       needs=push_kind("webpush"))
+async def _(run):
+    if "unread" not in push_triggers(run, "webpush"):
+        raise Skip("server.push.webpush.triggers does not list unread")
+    conn = await run.open()
+    params = {**webpush_params(), "triggers": ["unread"]}
+    _, reply = await conn.request("push_register", params)
+    await unless_policy(reply, "a webpush registration")
+    state = push_state(reply, 'push_register with triggers ["unread"]')["state"]
+    must(state in ("on", "paused"), f"a new webpush registration for unread has state {state!r}, not on: no delivery "
+                                    "failed, and only a webhook verifies (§4.9.4)")
+    _, reply = await conn.request("push_unregister", {"url": params["url"]})
+    must(reply.get("result") == {}, f"push_unregister got {describe(reply)}, not result {{}}")
+
+
 @check("push.shape.no-triggers", "4.9.2", "a triggers list with none that the server supports, empty or not, is "
        "error/invalid_params", needs=lambda s: "push" in s)
 async def _(run):
@@ -2320,6 +2337,42 @@ async def _(run):
     _, reply = await conn.request("push_unregister", {"url": "https://push.example.invalid/conformance"})
     await unless_policy(reply, "push_unregister")
     must(reply.get("result") == {}, f"push_unregister got {describe(reply)}, not result {{}}")
+
+
+@check("push.shape.unregister-kind", "4.9.1", "push_unregister with a kind and no url succeeds, for each kind that the "
+       "user may register", needs=lambda s: "push" in s)
+async def _(run):
+    kinds = [k for k in ("webpush", "webhook") if push_kind(k)(run.server)]
+    if not kinds:
+        raise Skip("the server offers neither webpush nor webhook")
+    refused = []
+    for kind in kinds:
+        conn = await (run.open_bot() if kind == "webhook" else run.open())
+        params = push_params(run, kind)
+        _, reply = await conn.request("push_register", params)
+        try:
+            await unless_policy(reply, f"a {kind} registration")
+        except Skip as refusal:
+            refused.append(str(refusal))
+            continue
+        push_state(reply, f"push_register of {kind}")
+        _, reply = await conn.request("push_unregister", {"kind": kind})
+        await unless_policy(reply, f"push_unregister of the kind {kind}")
+        must(reply.get("result") == {}, f"push_unregister with the kind {kind} and no url got {describe(reply)}, not "
+                                        "result {}")
+    if len(refused) == len(kinds):
+        raise Skip("; ".join(refused))
+    for refusal in refused:
+        run.info(refusal)
+
+
+@check("push.shape.unregister-empty", "4.9.1", "push_unregister with neither url nor kind is error/invalid_params",
+       needs=lambda s: "push" in s)
+async def _(run):
+    conn = await run.open()
+    _, reply = await conn.request("push_unregister", {})
+    await unless_policy(reply, "push_unregister")
+    expect_error(reply, "invalid_params", "push_unregister with neither url nor kind")
 
 
 @check("push.webhook.unknown-mode", "4.9.4", "a webhook registration with a mode that the server does not offer is "
