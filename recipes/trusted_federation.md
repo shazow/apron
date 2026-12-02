@@ -58,7 +58,7 @@ users, with the server in their `ext.remote`.
 | Thing | How the mirror handles it |
 |---|---|
 | Messages | The mirror writes a copy with its own `message_id` and `log_id`. The copy's `ext.remote` carries the owner's `room_id` and `message_id`. A tombstone drops `ext` ([§4.4](../PROTOCOL.md#44-edit)), so the mirror also keeps this mapping in its own storage, as it does for users. A mirror user's message is a `message` request through the link. The mirror writes the copy when the owner's record arrives, and answers its user with the copy's `message_id`. |
-| Users | The mirror maps a user by its `ext.remote`. A user whose `ext.remote.server` is this mirror is the mirror's own user, `ext.remote.user_id`. The owner's users, and other mirrors' users, are written as remote users ([Appendix A.3](../PROTOCOL.md#a3-prefixes-in-text)). The mirror maps by the form of `user_id` only a user object without `ext.remote`, or a `user_id` of the owner's that it has not seen: one that ends in `@` and the mirror's own host is that user of the mirror, one with another `@` stays as it is, and any other gets `@` and the owner's host. It never makes a remote user for an ID that already has an `@`. The mirror keeps each user's ID on the owner, to map requests back. |
+| Users | The mirror maps a user by its `ext.remote`. A user whose `ext.remote.server` is this mirror is the mirror's own user, `ext.remote.user_id`. The owner's users, and other mirrors' users, are written as remote users ([Appendix A.3](../PROTOCOL.md#a3-prefixes-in-text)). The mirror maps by the form of `user_id` only a user object without `ext.remote`, or a `user_id` of the owner's that it has not seen: one that ends in `@` and the mirror's own host is that user of the mirror, one with another `@` is a user of that host, which the mirror writes as a relayed user (`via` the owner) unless it links to that host itself, and any other gets `@` and the owner's host. It never adds a host to an ID that already has an `@`. The mirror keeps each user's ID on the owner, to map requests back. |
 | Replies, mentions, and text | The mirror maps `reply_to.message_id` and the IDs in `mentions` both ways, through the copies' `ext.remote` and the users' IDs on the owner. It rewrites each `@id` in `body.text` whose ID is in `mentions`, outside the code spans and fenced blocks of Markdown text ([Appendix A.3](../PROTOCOL.md#a3-prefixes-in-text)). A mirror user that has no ID on the owner yet is mentioned as its remote user ID, `<user_id>@<mirror host>`. A link without `server` in the text refers to the owner, so the mirror adds the owner's `server` to it, outside code spans and fenced blocks as for `@id` ([Appendix A.4](../PROTOCOL.md#a4-links)). |
 | Edits, moves, and deletes | A new snapshot from the owner is a new snapshot of the copy. A mirror user's save is a `message` request through the link ([§4.4](../PROTOCOL.md#44-edit)). A move out of the shared rooms deletes the copy. |
 | Reactions | The owner's reactions record replaces the sets of the users that it carries ([§4.7](../PROTOCOL.md#47-reactions)). A mirror that refuses keys it does not know, such as custom emoji, leaves out only those keys. A mirror user's reaction is a `reactions` request through the link. |
@@ -245,7 +245,9 @@ Remote users and copies:
   message can be both, such as a remote user's message from a bridged
   network. A copy whose author is not a user of `server` has no `user_id`:
   the origin of its author is in `from`.
-- A mirror room's `remote`, or its thread's, carries `server` and `room_id`.
+- A mirror room's `remote`, or its thread's, carries `server` and `room_id`,
+  and `via` when the room it mirrors is itself a mirror room: `server` is
+  then the host of the original room.
 - The server sets `remote` on a room that links share, with `links`: the
   address of each link that has joined it, or, for a bridge, that the room
   is bridged through, in either direction. A thread carries its room's
@@ -260,10 +262,12 @@ Remote users and copies:
   The `user_id`'s host is where the user is from, not which link writes for
   it. Another link's write for the same `user_id`, such as one over a second
   path to the same network, is `denied`.
-- The direct path to a network always wins. The server refuses a relayed
-  user whose `server` it has a link to itself. Its link to a network takes
-  over a user of that network that another link relayed before the direct
-  link existed: the user keeps its `user_id`, and loses `via`.
+- The direct path to a network always wins. The server refuses, with
+  `denied`, a relayed user whose `server` it has a link to itself. A mirror
+  that copies a record of such a user writes it as its own link's user of
+  that network, without `via` on the user. Its link to a network takes over
+  a user of that network that another link relayed before the direct link
+  existed: the user keeps its `user_id`, and loses `via`.
 - The part of a remote user's `user_id` before `@` holds only the
   characters that Appendix A.3 allows in an ID, at most 256 bytes. The
   server derives it from `remote.user_id`, which keeps the user's exact ID
@@ -329,9 +333,11 @@ Links:
   and a mirror keeps the token from its latest `/remote connect`. Suggested
   convention: a few earlier tokens keep working, for invites still on their
   way.
-- A link never sends out what came from its own remote server: a record
-  whose `remote.server`, or `remote.via`, is the link's address. So two
-  servers that both bridge one network, and share a room, do not loop.
+- A bridge never sends to its network what came from it: a record whose
+  `remote.server`, or `remote.via`, is the bridge's address. So two servers
+  that both bridge one network, and share a room, do not loop. An owner
+  still sends a link every record of the rooms it joined, its mirror's
+  users' included, which the mirror recognizes as its own.
 - The server supports `history` without `room_id`
   ([§4.3](../PROTOCOL.md#43-history)).
 - The server joins the link to each thread of a room that the link has
@@ -345,8 +351,9 @@ Links:
   `webhook` ([§4.9.1](../PROTOCOL.md#491-registration)). Without them, a
   mirror stays connected.
 - The server does not send `token` in a link's webhook calls. The link signs
-  in with its own token, so a request with `ext.remote.user_id`, such as a
-  `room_leave` that unshares a room, always comes through it.
+  in with its own token, so every request of the link comes through it: its
+  own, such as a `room_leave` that unshares a room, and those with
+  `ext.remote.user_id`.
 - A thin call covers every record committed before the server sent it, and
   a record after it gets another thin call, so no record waits for the
   mirror's next poll.
