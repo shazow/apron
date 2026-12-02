@@ -263,7 +263,12 @@ Remote users and copies:
   server never assigns it to another user. A remote user belongs to the link
   that made it, which alone writes as it: the `user_id`'s host is where the
   user is from, not which link writes for it. Another link's write for the
-  same `user_id`, such as a second path to the same network, is `denied`.
+  same `user_id`, such as a second path to the same network, is `denied`,
+  with two exceptions so that the direct path always wins. A server refuses
+  a relayed user whose `server` it has a link to itself. And its link to a
+  network takes over a user of that network that another link relayed
+  before the direct link existed: the user keeps its `user_id`, and loses
+  `via`.
 - The part of a remote user's `user_id` before `@` holds only the
   characters that Appendix A.3 allows in an ID, at most 256 bytes.
   `remote.user_id` keeps the user's exact ID, which identifies the user:
