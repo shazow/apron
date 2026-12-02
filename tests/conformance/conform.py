@@ -54,16 +54,16 @@ uses up a code.
 Push (§4.9) is checked over a connection: server.push, push_register's state,
 triggers that the server does not support, and kinds that it does not offer,
 such as version 10's relay, unregistering by kind, and a webhook's
-registration. With --webhook, conform.py also serves a webhook at a loopback URL, which the server must
-allow (such as aprond's --push.allow-insecure), and checks its endpoint
-verification, the signature and fields of its calls, the call's token, the
-frames of an answer, the error call after one that fails, and the retry of a
-call answered with 503. An account that may register a webhook, such as one
-with the role bot, signs in for the webhook checks with --bot-token. With
---webpush, conform.py also serves a Web Push endpoint at a loopback URL,
-registers subscriptions with its own keys, and decrypts and checks each push
-(RFC 8291, RFC 8292): a mention of a user who is idle, and a read on another
-connection.
+registration. With --webhook, conform.py also serves a webhook at a loopback
+URL, which the server must allow (such as aprond's --push.allow-insecure), and
+checks its endpoint verification, the signature and fields of its calls, the
+call's token, the frames of an answer, the error call after one that fails,
+and the retry of a call answered with 503. An account that may register a
+webhook, such as one with the role bot, signs in for the webhook checks with
+--bot-token. With --webpush, conform.py also serves a Web Push endpoint at a
+loopback URL, registers subscriptions with its own keys, and decrypts and
+checks each push (RFC 8291, RFC 8292): a mention of a user who is idle, and a
+read on another connection.
 
 Not covered: completing an email sign-in, another authorization server's
 tokens, ext:oauth's identity provider, Web Push's presence convention for a
@@ -2922,7 +2922,11 @@ def vapid_problem(header, vapid_key, aud, now=None):
     if scheme.lower() != "vapid":
         return f"Authorization is {shown(header)}, not of the scheme vapid (RFC 8292 §3)"
     fields = {name.strip(): value.strip() for name, _, value in (p.partition("=") for p in rest.split(","))}
-    if not fields.get("k") or unb64url(fields["k"]) != unb64url(vapid_key):
+    try:
+        same = bool(fields.get("k")) and unb64url(fields["k"]) == unb64url(vapid_key)
+    except ValueError:
+        same = False
+    if not same:
         return f"its k is {shown(fields.get('k'))}, not server.push.webpush.vapid_key"
     try:
         encoded_header, encoded_claims, encoded_signature = fields.get("t", "").split(".")
@@ -2942,7 +2946,7 @@ def vapid_problem(header, vapid_key, aud, now=None):
         return f"its JWT's aud is {shown(claims.get('aud') if isinstance(claims, dict) else claims)}, not {aud}"
     now = time.time() if now is None else now
     exp = claims.get("exp")
-    if not isinstance(exp, int) or not now - 60 < exp <= now + 86400 + 60:
+    if not isinstance(exp, (int, float)) or isinstance(exp, bool) or not now - 60 < exp <= now + 86400 + 60:
         return f"its JWT's exp is {shown(exp)}, not a time within the next 24 hours (RFC 8292 §2)"
     return None
 
@@ -3010,6 +3014,14 @@ def webpush_needs(run, *triggers):
     return endpoint
 
 
+async def unregister(conn, url):
+    """Unregister url, at best: a cleanup that does not change the check's result."""
+    try:
+        await conn.request("push_unregister", {"url": url})
+    except Exception:  # Fail, Skip, or a closed connection
+        pass
+
+
 async def subscribed(run, conn, endpoint, triggers):
     """Register a new subscription of the endpoint for triggers, as conn's user, and return it. Skip when the server's
     policy refuses the user, or the server refuses the loopback url."""
@@ -3020,11 +3032,15 @@ async def subscribed(run, conn, endpoint, triggers):
     await unless_policy(reply, "a webpush registration")
     if code(reply) == CODES["invalid_params"]:
         raise Skip(f"the server refused the loopback url {params['url']}, as it SHOULD outside tests: {describe(reply)}")
-    state = push_state(reply, "push_register")["state"]
-    if state == "paused":
-        raise Skip("the server's policy paused the new registration" + (f": {reply['result']['reason']}"
-                                                                        if "reason" in reply["result"] else ""))
-    must(state == "on", f"a new webpush registration has state {state!r}, not on")
+    try:
+        state = push_state(reply, "push_register")["state"]
+        if state == "paused":
+            raise Skip("the server's policy paused the new registration" + (f": {reply['result']['reason']}"
+                                                                            if "reason" in reply["result"] else ""))
+        must(state == "on", f"a new webpush registration has state {state!r}, not on")
+    except (Fail, Skip):
+        await unregister(conn, params["url"])
+        raise
     subscription["user_id"] = conn.you["user_id"]
     return subscription
 
@@ -3100,6 +3116,10 @@ async def _(run):
         _, message_id = await run.post(sender, text, mentions=[subscription["user_id"]])
         request = await next_push(endpoint, subscription, start, lambda p: isinstance(p.get("message"), dict)
                                   and p["message"].get("message_id") == message_id)
+        if not request:
+            run.hint("§4.9.3's suggested convention pushes a message only to a user who is idle or offline, and "
+                     "lets a server wait first: a server that takes the user as idle later than the status report, "
+                     "or waits longer, misses the check's wait.")
         payload = opened(run, request, subscription, f"push of message {message_id}, which mentions the user, who is "
                                                      "idle")
         message = payload["message"]
@@ -3111,7 +3131,7 @@ async def _(run):
         must(request["headers"].get("urgency") == "high", f"the push's Urgency is "
              f"{shown(request['headers'].get('urgency'))}, not high: a mention selects it")
     finally:
-        await receiver.request("push_unregister", {"url": subscription["url"]})
+        await unregister(receiver, subscription["url"])
 
 
 @check("push.webpush.read", "4.9.3", "with --webpush: a read on another connection is pushed to a registration for "
@@ -3148,7 +3168,7 @@ async def _(run):
         must(request["headers"].get("urgency") == "normal", f"the push's Urgency is "
              f"{shown(request['headers'].get('urgency'))}, not normal: only unread selects it")
     finally:
-        await receiver.request("push_unregister", {"url": subscription["url"]})
+        await unregister(receiver, subscription["url"])
 
 
 # §4.10–§4.12 sign-in, without a person: begins, the sign-in pages' answers, and made-up codes and tokens.

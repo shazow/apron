@@ -182,7 +182,9 @@ The `push.*` checks run over a connection: `server.push`, the `state` of
 not offer, such as version 10's `relay`, and `push_unregister` by `kind`, and
 with neither `url` nor `kind`. A server without `server.push` skips them all,
 and one without a kind skips that kind's checks. A guest that the server's
-policy does not let register a kind skips its checks.
+policy does not let register a kind skips its checks. Unregistering by `kind`
+removes all of the user's registrations of that kind, so with `--token`, use a
+test account.
 `--exclude 'push.*'` leaves them out on a server whose push isn't ready.
 
 With `--webhook`, conform.py also serves a webhook (§4.9.4) at
@@ -226,7 +228,8 @@ the user is idle, with `message`, `unread`, and `Urgency: high`, and for a
 read on another connection of the user, with `read`, `unread`, and `Urgency:
 normal`. It waits up to 5 times `--wait` for each push, as a server may
 coalesce them. The server must list `unread` among the triggers of
-`server.push.webpush`, and accept the loopback URL. A server that neither
+`server.push.webpush`, and `mentions` too for the mention check, and accept
+the loopback URL. A server that neither
 pushes the read nor relays it to a connection may ignore read cursors, and
 skips the read check. conform.py checks its decryption against RFC 8291's
 example, and its VAPID check against RFC 8292's, before it starts the endpoint.
