@@ -304,6 +304,10 @@ Remote users and copies:
 - Clients show the host of `server` with the user's name, such as
   "Carol (a.example)". Clients read the origin from `remote`, never from the
   `user_id`.
+- The server leaves a remote user's `name` as the remote server has it: it
+  adds no origin to it. A client without `ext:remote` tells a remote user by
+  its `user_id`, which has an `@`, which no local user's has
+  ([Appendix A.3](../PROTOCOL.md#a3-prefixes-in-text)).
 - Clients show a room, and its threads, as shared with the host of each of
   its `links`, such as "Shared with b.example, irc.libera.chat". They show a
   room whose `remote` has `server`, and its threads, as hosted by its
@@ -410,7 +414,8 @@ The capability covers the shapes that clients read: `remote` on users,
 messages, and rooms, the form of a remote user's `user_id`, and the error
 data. So a server advertises it also when all of its links are bridges.
 Without the capability, clients show remote users and their messages as local
-ones, and servers drop `remote` from requests.
+ones, told apart only by the `@` in their `user_id`s, and servers drop
+`remote` from requests.
 
 ## Limits
 
