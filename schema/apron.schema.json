@@ -943,15 +943,27 @@
       }
     },
     "PushUnregisterParams": {
-      "description": "§4.9",
+      "description": "§4.9.1: one registration by url, or without url, all of a kind",
       "type": "object",
       "properties": {
         "url": {
           "type": "string"
+        },
+        "kind": {
+          "type": "string"
         }
       },
-      "required": [
-        "url"
+      "anyOf": [
+        {
+          "required": [
+            "url"
+          ]
+        },
+        {
+          "required": [
+            "kind"
+          ]
+        }
       ]
     },
     "ActivityParams": {

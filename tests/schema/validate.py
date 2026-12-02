@@ -258,6 +258,8 @@ def check_fixtures():
                 check_case(case, case["payload"], "PushPayload", f"{where} payload {case['name']}", PUSH_LIMIT)
             for case in data["registrations"]:
                 check_case(case, case["params"], "PushRegisterParams", f"{where} registration {case['name']}")
+            for case in data.get("unregistrations", []):
+                check_case(case, case["params"], "PushUnregisterParams", f"{where} unregistration {case['name']}")
             for case in data.get("servers", []):
                 check_case(case, case["frame"], "ServerFrame", f"{where} server {case['name']}")
             for case in data.get("webhooks", []):

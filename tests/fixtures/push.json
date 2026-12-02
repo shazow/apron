@@ -1,7 +1,7 @@
 {
   "format": 1,
   "kind": "push",
-  "description": "Push payloads, registrations, server frames, and webhook calls (§4.9). A webpush payload is a UTF-8 JSON object of at most 2048 bytes, measured here as compact JSON (no whitespace between tokens). A valid payload conforms to the schema and fits; each invalid case breaks the one rule its why states. Registrations are push_register params, servers are server frames that advertise push, and webhooks are the bodies of webhook calls and verifications (§4.9.4). tests/schema/validate.py checks them all.",
+  "description": "Push payloads, registrations, server frames, and webhook calls (§4.9). A webpush payload is a UTF-8 JSON object of at most 2048 bytes, measured here as compact JSON (no whitespace between tokens). A valid payload conforms to the schema and fits; each invalid case breaks the one rule its why states. Registrations are push_register params, unregistrations push_unregister params, servers are server frames that advertise push, and webhooks are the bodies of webhook calls and verifications (§4.9.4). tests/schema/validate.py checks them all.",
   "references": [
     "PROTOCOL.md#49-push"
   ],
@@ -365,6 +365,38 @@
         "url": "https://bot.example/apron",
         "triggers": []
       }
+    }
+  ],
+  "unregistrations": [
+    {
+      "name": "by-url",
+      "valid": true,
+      "params": {
+        "url": "https://push.example/s/abc"
+      }
+    },
+    {
+      "name": "every-of-a-kind",
+      "valid": true,
+      "why": "without url, kind removes all of the user's registrations of that kind (§4.9.1)",
+      "params": {
+        "kind": "webpush"
+      }
+    },
+    {
+      "name": "url-and-kind",
+      "valid": true,
+      "why": "with url, the one registration goes, whatever kind says",
+      "params": {
+        "url": "https://push.example/s/abc",
+        "kind": "webhook"
+      }
+    },
+    {
+      "name": "neither",
+      "valid": false,
+      "why": "without url or kind there is nothing to remove, so a forgotten url never removes everything",
+      "params": {}
     }
   ],
   "servers": [

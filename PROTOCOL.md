@@ -2337,6 +2337,8 @@ class PushRegistration {        // push_register params and result
   replaces the user's earlier one with the same `url`, also one of another
   kind. `push_unregister` removes it. Unregistering an unknown `url`
   succeeds.
+- `push_unregister` with `kind` and without `url` removes all of the user's
+  registrations of that kind.
 - Server policy decides which users may register each kind, such as only
   users who are not guests ([§3.2](#32-authentication)), or a `webhook` only
   for users with the role `bot` ([§3.3.4](#334-roles)).
