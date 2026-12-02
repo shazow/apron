@@ -5,7 +5,7 @@ in?** Yes. The server shows newcomers one public room, the lobby, and hides
 every other room from them. Newcomers introduce themselves there. An admin or
 moderator then welcomes them in with a command, and the server shows them the
 rest of the server. Clients learn all of this from frames that they already
-handle. One of these frames goes past what §4.2.3 lists (step 8).
+handle.
 
 ## How it works
 
@@ -31,7 +31,11 @@ handle. One of these frames goes past what §4.2.3 lists (step 8).
      so that their introduction carries a name.
    - They start no room or thread, and nobody adds them to another room. The
      server refuses these requests.
-   - Admins, moderators, and bots are never restricted.
+   - They do not register webhooks
+     ([§4.9.4](../PROTOCOL.md#494-webhook)).
+   - Admins, moderators, and bots are never restricted. But a bot acts for
+     its owner ([Bots](bot.md)). While its owner waits, the bot does not sign
+     in, and the server does not call its webhooks.
    - The server gives every guest a `user_id` such as `guest_<n>`
      ([§3.2](../PROTOCOL.md#32-authentication)), whatever the guest asks
      for, and gives no account such an id. So clients can tell guests apart
@@ -61,10 +65,13 @@ handle. One of these frames goes past what §4.2.3 lists (step 8).
    adds one of these before anyone welcomes it. As in step 6, the account is a
    new user, and the guest leaves. The account lasts across connections, for
    as long as the server keeps idle accounts, so that someone can welcome it
-   later. The server adds the role `waiting` to its user
-   objects ([§3.3.4](../PROTOCOL.md#334-roles)). The server derives the role
-   from the account's state. No command grants or stores it. An account from
-   an invite, such as an invite token
+   later. A server can remove a waiting account that only spams, and its
+   records. It then sends a `user` notification whose `new` is `{}`
+   ([§3.3.3](../PROTOCOL.md#333-changes)). The server adds the role `waiting`
+   to the account's user objects ([§3.3.4](../PROTOCOL.md#334-roles)). The
+   server derives `waiting`, and `welcomed` (step 6), from the user's state,
+   and does not store them. No command, invite, or configuration grants
+   either role. An account from an invite, such as an invite token
    ([Appendix B.3](../PROTOCOL.md#b3-an-invite-token-signs-up-several-people)),
    is a member at once.
 5. **An admin or moderator runs `/welcome`** ([§4.1](../PROTOCOL.md#41-command)).
@@ -96,26 +103,26 @@ handle. One of these frames goes past what §4.2.3 lists (step 8).
    account for a guest. As when a guest signs in to an existing account
    ([§3.3.3](../PROTOCOL.md#333-changes)), the server announces that the guest
    left, and sends no `old`. The account joins the guest's rooms as a new
-   user. What the guest posted stays the guest's.
+   user, and the room where members start (step 8). What the guest posted
+   stays the guest's.
 7. **A waiting account becomes a member at once.** The server stores the
    change. It sends `user` notifications whose `roles` no longer hold
    `waiting`, and a new `server` frame if the description changes.
-8. **The server shows a new member its rooms with `room_update`**
-   ([§4.2.3](../PROTOCOL.md#423-updates)). It joins the member to the room
-   where members start, such as `general`. The member sees that room in
-   `joined`, with its members and the membership. The member keeps the lobby.
-   `updated` holds the records of the other rooms that the member can now see
-   and has not joined: the rooms that `room_list` would put in `not_joined`.
-   §4.2.3 does not list this use of `updated`. A client that adds these
-   records as rooms not joined shows them at once, and nothing reconnects. A
-   client that ignores records of rooms that it does not know finds them with
-   its next `room_list`. A server can split the records over several frames,
-   or send only the rooms most recently active. A welcomed guest that becomes
-   an account lists its rooms again, as after any sign-in
-   ([§3.3.3](../PROTOCOL.md#333-changes)). A server can send it the frame of
-   this step too. A waiting account gets the frame
-   with the welcome, and then a `~private` notice, such as "@grace welcomed
-   you in."
+8. **The server joins a new member to the room where members start,** such
+   as `general`. The member sees that room in `joined` of `room_update`
+   ([§4.2.3](../PROTOCOL.md#423-updates)), with its members and the
+   membership. The member keeps the lobby. `room_update` does not announce the
+   other rooms that the member can now see. So the client lists its rooms
+   again (Clients, below), and nothing reconnects. In `room_list`, the server
+   ignores a `latest_log_id` from before the welcome. The result is then a
+   full listing without `left` ([§4.2.1](../PROTOCOL.md#421-listing)). A
+   server can also send the records of the rooms that `room_list` would put
+   in `not_joined`, in `updated`. A client that adds them as rooms not joined
+   shows them before it lists its rooms. A welcomed guest that becomes an
+   account lists its rooms again, as after any sign-in
+   ([§3.3.3](../PROTOCOL.md#333-changes)). A waiting account gets the
+   `room_update` with the welcome, and then a `~private` notice, such as
+   "@grace welcomed you in."
 
 Before sign-in, a newcomer sees the lobby's description:
 
@@ -123,7 +130,7 @@ Before sign-in, a newcomer sees the lobby's description:
 // <- to a new connection while the lobby is open
 {
   "method": "server", "params": {
-    "apron": 10,
+    "apron": 11,
     "capabilities": ["command", "rooms", "history", "edit", "reactions"],
     "auth": ["webauthn", "token", "guest"], "signup": ["webauthn", "token"],
     "title": "Example Chat",
@@ -150,14 +157,14 @@ introduction:
 // <- to Ada's connections: the description for members
 {
   "method": "server", "params": {
-    "apron": 10,
+    "apron": 11,
     "capabilities": ["command", "rooms", "history", "edit", "reactions"],
     "auth": ["webauthn", "token", "guest"], "signup": ["webauthn", "token"],
     "title": "Example Chat",
     "description": "A chat for the Example project: releases, help, and *off-topic*."
   }
 }
-// <- to Ada's connections: the default room, and a room that she can now see
+// <- to Ada's connections: the room where members start
 {
   "method": "room_update", "params": {
     "joined": [
@@ -174,12 +181,6 @@ introduction:
       {"user_id": "ada", "name": "Ada", "roles": []},
       {"user_id": "bob", "name": "Bob", "roles": []},
       {"user_id": "grace", "name": "Grace", "roles": ["moderator"]}
-    ],
-    "updated": [
-      {
-        "room_id": "1724803399000", "log_id": "1724803399000", "title": "Ops",
-        "latest_log_id": "1724803900000", "history_log_id": "1724803399000"
-      }
     ]
   }
 }
@@ -201,6 +202,29 @@ introduction:
 }
 // <-
 {"id": "c40", "result": {}}
+// -> from Ada, after a join that she did not ask for
+{"method": "room_list", "id": "a9", "params": {"latest_log_id": "1724804000000"}}
+// <- a full listing: the server ignores a latest_log_id from before the welcome
+{
+  "id": "a9", "result": {
+    "joined": [
+      {
+        "room_id": "general", "log_id": "1724800000000", "title": "General",
+        "latest_log_id": "1724804100001", "history_log_id": "1724800000000"
+      },
+      {
+        "room_id": "lobby", "log_id": "1724790000000", "title": "Public Lobby",
+        "latest_log_id": "1724804000000", "history_log_id": "1724790000000"
+      }
+    ],
+    "not_joined": [
+      {
+        "room_id": "1724803399000", "log_id": "1724803399000", "title": "Ops",
+        "latest_log_id": "1724803900000", "history_log_id": "1724803399000"
+      }
+    ]
+  }
+}
 ```
 
 A server can send the `server` frame after the rooms instead.
@@ -246,7 +270,7 @@ was closed.
 // <- to a new connection while the lobby is closed
 {
   "method": "server", "params": {
-    "apron": 10,
+    "apron": 11,
     "capabilities": ["command", "rooms", "history", "edit", "reactions"],
     "auth": ["webauthn", "token"], "signup": ["token"],
     "title": "Example Chat"
@@ -288,8 +312,9 @@ from `room_update`. A client can help in these ways:
   member's name. The `user_id` shows that it is a guest (step 2).
 - The client offers a restricted guest a way to add a passkey, an email
   address, or an external identity to its account.
-- The client adds the records in `updated` of rooms that it does not know as
-  rooms not joined (step 8).
+- The client lists its rooms again after a join that it did not ask for, or
+  when its user's `waiting` role goes away (step 8). It can add the records
+  in `updated` of rooms that it does not know as rooms not joined.
 
 ## Limits
 
@@ -308,10 +333,11 @@ from `room_update`. A client can help in these ways:
 - **No signal for the lobby.** No capability or `ext` key says that a server
   has a lobby, which room it is, or whether it is open. Members learn that
   the lobby is public only from its title or description.
-- **`updated` for rooms not joined.** [§4.2.3](../PROTOCOL.md#423-updates)
-  describes `updated` for joined rooms and their threads, not for rooms that
-  become visible. A client that adds records from `updated` only for rooms
-  that it knows shows the new rooms after its next `room_list`.
+- **No notice of rooms that become visible.**
+  [§4.2.3](../PROTOCOL.md#423-updates) announces the rooms that the user
+  joins, not the rooms that the user can now see. A client that does not list
+  its rooms again shows them only after its next `room_list`. Records in
+  `updated` for these rooms go past what §4.2.3 lists.
 - **One shared lobby.** Every newcomer sees every other newcomer, and what
   they post. Everything in the lobby is public while it is open.
 - **No way back.** A member does not become a waiting account again. The
