@@ -306,8 +306,9 @@ Remote users and copies:
   `user_id`.
 - The server leaves a remote user's `name` as the remote server has it: it
   adds no origin to it. A client without `ext:remote` tells a remote user by
-  its `user_id`, which has an `@`, which no local user's has
-  ([Appendix A.3](../PROTOCOL.md#a3-prefixes-in-text)).
+  its `user_id`, which has an `@`. A server with `ext:remote` gives no local
+  user a `user_id` with an `@`, such as an email address, so that only remote
+  users have one ([Appendix A.3](../PROTOCOL.md#a3-prefixes-in-text)).
 - Clients show a room, and its threads, as shared with the host of each of
   its `links`, such as "Shared with b.example, irc.libera.chat". They show a
   room whose `remote` has `server`, and its threads, as hosted by its
