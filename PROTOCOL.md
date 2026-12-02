@@ -2323,7 +2323,7 @@ present, the server accepts `push_register` and `push_unregister`.
 class PushRegistration {        // push_register params and result
   kind: string;                 // params: a key of server.push
   url: string;                  // params: where the server delivers
-  triggers?: string[];          // params: which records to push (§4.9.2)
+  triggers?: string[];          // params: what to push (§4.9.2)
   state?: string;               // result, always: "on", "failing", "paused", or "verifying" (§4.9.4)
   reason?: string;              // result: why the latest verification or delivery failed
 }
@@ -2335,8 +2335,10 @@ class PushRegistration {        // push_register params and result
   after the connection that made it closes.
 - A user has one registration for each `url`, of any kind. A registration
   replaces the user's earlier one with the same `url`, also one of another
-  kind. `push_unregister` removes it. Unregistering an unknown `url`
-  succeeds.
+  kind.
+- `push_unregister` removes the user's registration with its `url`, or,
+  without `url`, all of the user's registrations of its `kind`.
+- Unregistering an unknown `url` succeeds.
 - Server policy decides which users may register each kind, such as only
   users who are not guests ([§3.2](#32-authentication)), or a `webhook` only
   for users with the role `bot` ([§3.3.4](#334-roles)).
@@ -2344,8 +2346,9 @@ class PushRegistration {        // push_register params and result
   SHOULD check the address at each connection, and not follow redirects.
 - Servers MAY drop the least recently renewed registrations above a
   server-defined number for each user.
-- Clients SHOULD unregister before they sign out. Servers MAY remove the
-  registrations of a user when they revoke the sessions of that user.
+- Clients SHOULD unregister their `url` before they sign out. Servers MAY
+  remove the registrations of a user when they revoke the sessions of that
+  user.
 - Servers remove a registration whose `url` does not accept pushes, such as
   one that answers 410, or a push service that answers 404.
 
@@ -2373,7 +2376,8 @@ push or a webhook call. The result reports how deliveries go:
 #### 4.9.2 Triggers
 
 - `triggers` (optional) lists a registration's triggers. Triggers select new
-  records in rooms that the user can see:
+  records in rooms that the user can see, or changes to the user's unread
+  count or read cursors:
   - `mentions`: new messages whose `mentions` list the user
     ([§3.5.5](#355-mentions)). Servers MAY also let an edit that adds the user
     to `mentions` match.
@@ -2386,6 +2390,10 @@ push or a webhook call. The result reports how deliveries go:
   - `records`: every record of the rooms that the user joined: message
     snapshots, reactions, memberships, and room records. It is for a kind
     whose deliveries carry any record, such as `webhook`.
+  - `unread`: changes to the user's unread count ([§4.9.3](#493-web-push))
+    or read cursors ([§4.6](#46-activity)), such as a new message or a read on
+    another device. Servers do not skip a room's latest read cursor. It is for
+    a kind whose payload carries `unread`, such as `webpush`.
 - Servers advertise for each kind only the triggers that they implement. They
   SHOULD advertise only those that every user who may register the kind can
   use.
@@ -2396,6 +2404,9 @@ push or a webhook call. The result reports how deliveries go:
   `mentions` and `replies`, and also `private` for a `webhook`, where
   advertised.
 - Of the triggers, only `records` matches a user's own messages.
+- Clients SHOULD NOT register `unread` for a `url` that shows a notification
+  for each push, such as a browser's push subscription (each change of the
+  count would show a notification without a message).
 - Servers do not push transient notices ([§3.5.3](#353-delivery)). Server
   policy decides other rules for pushes, such as rate limits.
 
@@ -2433,23 +2444,25 @@ Delivery:
   ([RFC 8291](https://www.rfc-editor.org/rfc/rfc8291)), and sign with the
   private key for `vapid_key`.
 - Servers send `TTL` and `Urgency` headers with every push. `Urgency` is
-  `normal` for a push whose message matches only `joined` among the
+  `normal` for a push that only `joined` or `unread` selects among the
   registration's triggers, and `high` for all others.
 - Servers do not push a message that `mute` or a chosen `dnd`
   ([§4.5.1](#451-values)) silences.
 - A server that offers `webpush` SHOULD advertise `status`
   ([§4.5](#45-status)).
-- Suggested convention: push to a user only when the user's presence is `idle`
-  or `offline` ([§4.5.1](#451-values)). Servers MAY wait a short time first,
-  and skip the push if the `read_message_id` of the user is past the message.
+- Suggested convention: push a `message` only when the user's presence is
+  `idle` or `offline` ([§4.5.1](#451-values)). Servers MAY wait a short time
+  first, and skip the push if the `read_message_id` of the user is past the
+  message.
 
 Each push carries a payload, a UTF-8 JSON object of at most 2048 bytes:
 
 ```ts
 class PushPayload {
   push_id?: string;             // the registration's push_id, if it has one
-  unread?: number;              // the user's unread count (§4.6)
-  message: Message;             // without log_id
+  unread?: number;              // the user's unread count
+  message?: Message;            // without log_id
+  read?: {room_id: string, read_message_id: string};  // the read cursor that the push is for (§4.6)
 }
 ```
 
@@ -2458,6 +2471,12 @@ class PushPayload {
 - `unread` counts what the server chooses, such as the messages after the
   user's read cursors. It is the same for all registrations of the user.
   Clients MAY show it as an app badge.
+- A push to a registration with the trigger `unread` carries `unread`.
+- A push that only `unread` selects omits `message`.
+- A push for a change of the user's read cursor ([§4.6](#46-activity))
+  carries `read`.
+- On `read`, clients SHOULD close their notifications for the messages in
+  `room_id` up to and including `read_message_id`.
 - Clients never install `message` as a snapshot.
   - Servers SHOULD omit `format`, `embeds`, and `ext`.
   - To fit the limit, servers MAY truncate `body.text`, and leave out any

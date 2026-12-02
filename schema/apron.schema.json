@@ -943,15 +943,27 @@
       }
     },
     "PushUnregisterParams": {
-      "description": "§4.9",
+      "description": "§4.9.1: one registration by url, or without url, all of a kind",
       "type": "object",
       "properties": {
         "url": {
           "type": "string"
+        },
+        "kind": {
+          "type": "string"
         }
       },
-      "required": [
-        "url"
+      "anyOf": [
+        {
+          "required": [
+            "url"
+          ]
+        },
+        {
+          "required": [
+            "kind"
+          ]
+        }
       ]
     },
     "ActivityParams": {
@@ -2059,10 +2071,35 @@
               ]
             }
           ]
+        },
+        "read": {
+          "description": "§4.9.3: the read cursor that the push is for (§4.6)",
+          "type": "object",
+          "properties": {
+            "room_id": {
+              "type": "string"
+            },
+            "read_message_id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "room_id",
+            "read_message_id"
+          ]
         }
       },
-      "required": [
-        "message"
+      "anyOf": [
+        {
+          "required": [
+            "message"
+          ]
+        },
+        {
+          "required": [
+            "unread"
+          ]
+        }
       ]
     },
     "StatusParams": {

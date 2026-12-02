@@ -138,7 +138,9 @@ A webhook bot:
      reaches public rooms that it has not joined.
    - Registering again with the same `url` keeps the `endpoint_id`, and
      returns the current `state`. So the bot can register each time that it
-     starts. `push_unregister` removes the webhook.
+     starts. `push_unregister` removes the webhook, and with `kind`
+     `"webhook"` and no `url`, every webhook of the bot
+     ([§4.9.1](../PROTOCOL.md#491-registration)).
    - The bot hears of no rooms that it joined before it registered. Read
      `room_list` with the filter `joined` when it registers, to greet them
      and to learn which are private.
@@ -412,44 +414,41 @@ Operations:
    eventually consistent; a Durable Object is not. Zulip keeps up to
    10,000,000 characters of key and value storage for each bot on the
    server. Does an Apron server offer this?
-8. **Unregistering everything.** Can a client remove all the registrations
-   that it made without remembering each `url`, or all those that its
-   credential made? Mastodon ties a subscription to its access token.
 
 Beyond messages, popular on other platforms:
 
-9. **Following a conversation.** After a mention, does the bot get the
+8. **Following a conversation.** After a mention, does the bot get the
    follow-ups in that thread without another mention? Slack's assistant
    threads and Discord's threads work this way, and LLM bots depend on it.
    Apron's threads are rooms
    ([§4.2.4](../PROTOCOL.md#424-creating-and-editing)), so the bot could
    join the thread.
-10. **Bot commands.** Can a bot offer its own commands, such as `/weather`,
+9. **Bot commands.** Can a bot offer its own commands, such as `/weather`,
     that [`ext:command_list`](../extensions/ext_command_list.md) lists, and
     that reach the bot as a call? Telegram, Discord, and Slack all do this,
     and Discord and Slack also offer commands on one message. An Apron
     command can already carry `reply_to`
     ([§4.1](../PROTOCOL.md#41-command)). Today only the server defines
     commands.
-11. **Buttons.** Can a bot offer choices, whose choice calls the bot, as
+10. **Buttons.** Can a bot offer choices, whose choice calls the bot, as
     Telegram's inline keyboards, Discord's components, and Slack's Block Kit
     do? Apron's `actions` embed
     ([Appendix C.3](../PROTOCOL.md#c3-actions-embed)) is under
     consideration, and only servers set it. Zulip's button makes a click
     send an ordinary message that mentions the bot. Is that enough?
-12. **Private replies.** Can a bot answer only the user who asked, as Slack,
+11. **Private replies.** Can a bot answer only the user who asked, as Slack,
     Discord, and Telegram allow? Apron's `~private` notices
     ([Appendix A.1](../PROTOCOL.md#a1-system-identities-and-scoped-notices))
     go to one connection, and only the server sends them.
-13. **Stopping a long answer.** Can a user stop a bot's long answer?
+12. **Stopping a long answer.** Can a user stop a bot's long answer?
     Telegram streams drafts, and tells the bot when the user presses Stop.
     Slack shows a status such as "is thinking…". Apron streams with `embed:append`
     ([§4.8.5](../PROTOCOL.md#485-embedappend)), and shows typing, but has no
     stop signal.
-14. **Incoming webhooks.** Can a script post to a room with one HTTP POST to
+13. **Incoming webhooks.** Can a script post to a room with one HTTP POST to
     a secret URL, with no bot code and no WebSocket? Discord, Slack, Zulip,
     and Mattermost all offer this, mostly for alerts from CI and monitoring.
-15. **Finding and adding bots.** How do people find a bot, and add it to
+14. **Finding and adding bots.** How do people find a bot, and add it to
     their rooms or talk to it alone? Discord has an app directory and invite
     links with permissions, Slack asks for scopes at install, and Telegram
     opens a chat from a link. On the Cloudflare server, an owner adds their
