@@ -2391,7 +2391,7 @@ push or a webhook call. The result reports how deliveries go:
     whose deliveries carry any record, such as `webhook`.
   - `unread`: changes to the user's unread count or read cursors
     ([§4.9.3](#493-web-push)), such as a new message or a read on another
-    device. Servers do not skip the change of a read cursor.
+    device. Servers do not skip a room's latest read cursor.
 - Servers advertise for each kind only the triggers that they implement. They
   SHOULD advertise only those that every user who may register the kind can
   use.
