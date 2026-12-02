@@ -301,17 +301,22 @@ Remote users and copies:
   them, such as to the original message, only when the scheme of its
   `server` key is `ws` or `wss`. Otherwise they show the host of `server`.
 - Clients show the host of `server` with the user's name, such as
-  "Carol (a.example)". Clients read the origin from `remote`, never from the
+  "Carol (a.example)". The host keeps its port unless it is the default for
+  the scheme, so that two servers on one host stay apart, such as
+  "irc.libera.chat" for `ircs://irc.libera.chat:6697`. Clients read the origin from `remote`, never from the
   `user_id`.
 - The server keeps a remote user's `name` as the remote server has it, and
   does not add the origin to it. A server with `ext:remote` gives no local
   user a `user_id` with an `@`, such as an email address, so that only
   remote users have one
   ([Appendix A.3](../PROTOCOL.md#a3-prefixes-in-text)).
-- Clients show a room, and its threads, as shared with the host of each of
-  its `links`, such as "Shared with b.example, irc.libera.chat". They show a
-  room whose `remote` has `server`, and its threads, as hosted by its
-  `server`, such as "Hosted by a.example".
+- Clients show each room and thread from its own `remote`. Suggested
+  wording: a room with `links` alone is a shared host, such as "Shared host
+  · with b.example, irc.libera.chat". A room with `server` is a shared
+  remote, such as "Shared remote · hosted by a.example", and with `links`
+  too, "Shared remote · hosted by a.example, also with irc.libera.chat".
+- Clients leave links out of member lists. A room's `links` already say who
+  it is shared with.
 - `message_id` is opaque. Clients show `at`, when present, as the message's
   time. A mirror sets `at` to the original's `message_id`
   ([§2.2](../PROTOCOL.md#22-message_id)).
