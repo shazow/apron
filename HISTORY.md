@@ -84,11 +84,13 @@ PROTOCOL.md's front matter (`version`, `updated`) matches it.
   - `push_register` `wake` → `triggers`
   - `push_register` `keys` → `subscription_keys` (Web Push)
   - `triggers` that select options which never trigger → `invalid_params`
-- **`relay` and `badge` retire:** A v11 server refuses `relay`, so native apps that registered it get no pushes until they register `webpush` instead. Clients no longer get pushes that only update `unread`, since `badge` is gone and every Web Push payload carries `message`. [§4.9.3](PROTOCOL.md#493-web-push) ([#143](https://github.com/shazow/apron/pull/143))
+- **`relay` and `badge` retire:** A v11 server refuses `relay`, so native apps that registered it get no pushes until they register `webpush` instead. Clients that registered `badge` for pushes that only update `unread` register the trigger `unread` instead. [§4.9.3](PROTOCOL.md#493-web-push), [§4.9.2](PROTOCOL.md#492-triggers) ([#143](https://github.com/shazow/apron/pull/143), [#147](https://github.com/shazow/apron/pull/147))
 
 ### New
 
 - **Webhooks:** Accounts that run only when called, such as bots and federation links, can register the push kind `webhook` rather than hold a connection open. Servers that offer it verify the `url`, then POST signed calls for the records that its `triggers` select, such as every record with the new trigger `records`, and run the frames of a 2xx answer as the account. [§4.9.4](PROTOCOL.md#494-webhook), [§4.9.2](PROTOCOL.md#492-triggers) ([#143](https://github.com/shazow/apron/pull/143))
+- **Pushes keep badges and notifications current:** Clients that keep an app badge, such as through an app's own relay, can register the trigger `unread` for a push with the user's unread count at each change to it, without `message` when no other trigger selects it. A push for a read, such as on another device, carries `read`, so that clients close their notifications for the messages that the user read. [§4.9.2](PROTOCOL.md#492-triggers), [§4.9.3](PROTOCOL.md#493-web-push) ([#147](https://github.com/shazow/apron/pull/147))
+- **Unregistering a whole kind:** Clients can remove all of the user's registrations of a kind with a `push_unregister` that has `kind` and no `url`, so that an app can clear its `webpush` registrations, or a bot its webhooks, without keeping each `url`. [§4.9.1](PROTOCOL.md#491-registration) ([#147](https://github.com/shazow/apron/pull/147))
 
 ### Changed
 
