@@ -78,29 +78,30 @@ PROTOCOL.md's front matter (`version`, `updated`) matches it.
 
 ### Breaking
 
-- **Push notification interface restructured:** Each push kind lists its own triggers, and clients register with the new names. Without backward compatibility on the server, a v10 client cannot subscribe or renew its push registration, so its push notifications stop when the registration expires. [§4.9.2](PROTOCOL.md#492-triggers), [§4.9.3](PROTOCOL.md#493-web-push) ([#143](https://github.com/shazow/apron/pull/143))
+- **Push notification interface restructured:** Each push kind lists its own triggers, and clients register with the new names. Without backward compatibility on the server, a v10 client cannot subscribe or renew its push registration, so its push notifications stop when the registration expires. [§4.9.2](PROTOCOL.md#492-triggers), [§4.9.3](PROTOCOL.md#493-web-push) ([#143](https://github.com/shazow/apron/pull/143), [#147](https://github.com/shazow/apron/pull/147))
   - `server.push.wake` → `server.push.<kind>.triggers`
   - `webpush.key` → `webpush.vapid_key`
   - `push_register` `wake` → `triggers`
   - `push_register` `keys` → `subscription_keys` (Web Push)
+  - `wake` `badge` → `triggers` `unread`
   - `triggers` that select options which never trigger → `invalid_params`
-- **`relay` and `badge` retire:** A v11 server refuses `relay`, so native apps that registered it get no pushes until they register `webpush` instead. Clients that registered `badge` for pushes that only update `unread` register the trigger `unread` instead. [§4.9.3](PROTOCOL.md#493-web-push), [§4.9.2](PROTOCOL.md#492-triggers) ([#143](https://github.com/shazow/apron/pull/143), [#147](https://github.com/shazow/apron/pull/147))
+- **`relay` retires:** A v11 server does not offer `relay`, so a native app that registered it gets no pushes until it registers `webpush` instead. [§4.9.3](PROTOCOL.md#493-web-push) ([#143](https://github.com/shazow/apron/pull/143))
 
 ### New
 
-- **Webhooks:** Accounts that run only when called, such as bots and federation links, can register the push kind `webhook` rather than hold a connection open. Servers that offer it verify the `url`, then POST signed calls for the records that its `triggers` select, such as every record with the new trigger `records`, and run the frames of a 2xx answer as the account. [§4.9.4](PROTOCOL.md#494-webhook), [§4.9.2](PROTOCOL.md#492-triggers) ([#143](https://github.com/shazow/apron/pull/143))
-- **Pushes keep badges and notifications current:** Clients that keep an app badge, such as through an app's own relay, can register the trigger `unread` for a push with the user's unread count at each change to it, without `message` when no other trigger selects it. A push for a read, such as on another device, carries `read`, so that clients close their notifications for the messages that the user read. [§4.9.2](PROTOCOL.md#492-triggers), [§4.9.3](PROTOCOL.md#493-web-push) ([#147](https://github.com/shazow/apron/pull/147))
+- **Webhooks:** Bots and other accounts that run only when called can register the push kind `webhook` instead of holding a connection open. Servers verify the `url`, POST signed calls with the records that `triggers` select, and run the frames of a 2xx answer as the account. The new trigger `records` selects every record. [§4.9.4](PROTOCOL.md#494-webhook), [§4.9.2](PROTOCOL.md#492-triggers) ([#143](https://github.com/shazow/apron/pull/143))
+- **Pushes keep badges and notifications current:** Clients that keep an app badge, such as through an app's own relay, can register the trigger `unread` for a push at each change to the user's unread count. A push for a change of the user's read cursor carries `read`, so that clients close the notifications that the user read on another device. [§4.9.2](PROTOCOL.md#492-triggers), [§4.9.3](PROTOCOL.md#493-web-push) ([#147](https://github.com/shazow/apron/pull/147))
 - **Unregistering a whole kind:** Clients can remove all of the user's registrations of a kind with a `push_unregister` that has `kind` and no `url`, so that an app can clear its `webpush` registrations, or a bot its webhooks, without keeping each `url`. [§4.9.1](PROTOCOL.md#491-registration) ([#147](https://github.com/shazow/apron/pull/147))
 
 ### Changed
 
-- **Push registrations report their state:** Servers return `state` in every `push_register` result: `"on"`, `"failing"`, `"paused"`, or, for a webhook, `"verifying"`. An optional `reason` says why the latest verification or delivery failed, so that clients can show the user why pushes fail. [§4.9.1](PROTOCOL.md#491-registration) ([#143](https://github.com/shazow/apron/pull/143))
-- **Push endpoints are checked at each connection:** Servers check that a push endpoint's address is external each time that they connect, and do not follow redirects, so a URL that later resolves or redirects to an internal address cannot reach the server's network. [§4.9.1](PROTOCOL.md#491-registration), [§5.5](PROTOCOL.md#55-network-privacy-and-server-requests) ([#143](https://github.com/shazow/apron/pull/143))
+- **Push registrations report their state:** Servers return `state` in every `push_register` result, such as `"failing"`, and can add `reason`, so that clients can show the user why pushes fail. [§4.9.1](PROTOCOL.md#491-registration) ([#143](https://github.com/shazow/apron/pull/143))
+- **Push endpoints are checked at each connection:** Servers check that a push `url` has an external address at each connection, and do not follow redirects, so that a `url` cannot later lead into the server's network. [§4.9.1](PROTOCOL.md#491-registration), [§5.5](PROTOCOL.md#55-network-privacy-and-server-requests) ([#143](https://github.com/shazow/apron/pull/143))
 - **Byte streams skip empty lines:** Clients and servers on a byte-stream transport, such as TCP or stdio, skip empty lines, so that a stray newline does not cause an error. [§1](PROTOCOL.md#1-transport--framing) ([#143](https://github.com/shazow/apron/pull/143))
 
 ### Clarified
 
-- **One registration for each URL, of any kind:** Servers keep one registration for each `url` of a user, so that registering a `url` again replaces its registration, even one of another kind. [§4.9.1](PROTOCOL.md#491-registration) ([#143](https://github.com/shazow/apron/pull/143))
+- **One registration for each URL, of any kind:** Servers keep one registration for each `url` of a user, so a new registration replaces the earlier one with that `url`, even one of another kind. [§4.9.1](PROTOCOL.md#491-registration) ([#143](https://github.com/shazow/apron/pull/143))
 
 ## v10 (2026-11-16)
 
