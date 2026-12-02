@@ -2059,10 +2059,35 @@
               ]
             }
           ]
+        },
+        "read": {
+          "description": "§4.9.3: the read cursor that the push is for (§4.6)",
+          "type": "object",
+          "properties": {
+            "room_id": {
+              "type": "string"
+            },
+            "read_message_id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "room_id",
+            "read_message_id"
+          ]
         }
       },
-      "required": [
-        "message"
+      "anyOf": [
+        {
+          "required": [
+            "message"
+          ]
+        },
+        {
+          "required": [
+            "unread"
+          ]
+        }
       ]
     },
     "StatusParams": {

@@ -2396,6 +2396,12 @@ push or a webhook call. The result reports how deliveries go:
   `mentions` and `replies`, and also `private` for a `webhook`, where
   advertised.
 - Of the triggers, only `records` matches a user's own messages.
+- `unread` selects each change to the user's unread count
+  ([§4.9.3](#493-web-push)), such as a new message or a read on another
+  device. Servers MAY skip changes, and push only the latest count.
+- Clients SHOULD register `unread` only for a `url` that takes a push without
+  showing a notification, such as an app's own relay (a browser shows a
+  notification for each push).
 - Servers do not push transient notices ([§3.5.3](#353-delivery)). Server
   policy decides other rules for pushes, such as rate limits.
 
@@ -2434,7 +2440,8 @@ Delivery:
   private key for `vapid_key`.
 - Servers send `TTL` and `Urgency` headers with every push. `Urgency` is
   `normal` for a push whose message matches only `joined` among the
-  registration's triggers, and `high` for all others.
+  registration's triggers, or that carries no `message`, and `high` for all
+  others.
 - Servers do not push a message that `mute` or a chosen `dnd`
   ([§4.5.1](#451-values)) silences.
 - A server that offers `webpush` SHOULD advertise `status`
@@ -2449,7 +2456,8 @@ Each push carries a payload, a UTF-8 JSON object of at most 2048 bytes:
 class PushPayload {
   push_id?: string;             // the registration's push_id, if it has one
   unread?: number;              // the user's unread count (§4.6)
-  message: Message;             // without log_id
+  message?: Message;            // without log_id
+  read?: {room_id: string, read_message_id: string};  // the read cursor that the push is for (§4.6)
 }
 ```
 
@@ -2458,6 +2466,12 @@ class PushPayload {
 - `unread` counts what the server chooses, such as the messages after the
   user's read cursors. It is the same for all registrations of the user.
   Clients MAY show it as an app badge.
+- A push to a registration with the trigger `unread` carries `unread`.
+- A push that only `unread` selects omits `message`.
+- A push for a change of the user's read cursor ([§4.6](#46-activity))
+  carries `read`.
+- On `read`, clients SHOULD close their notifications for the messages in
+  `room_id` up to and including `read_message_id`.
 - Clients never install `message` as a snapshot.
   - Servers SHOULD omit `format`, `embeds`, and `ext`.
   - To fit the limit, servers MAY truncate `body.text`, and leave out any

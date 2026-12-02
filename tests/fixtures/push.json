@@ -27,11 +27,44 @@
     },
     {
       "name": "unread-only",
-      "valid": false,
-      "why": "a payload carries message: there are no pushes of unread alone",
+      "valid": true,
       "payload": {
         "push_id": "t65S5XBst9bSDpjJ",
         "unread": 0
+      },
+      "why": "a push that only the trigger unread selects omits message (§4.9.2)"
+    },
+    {
+      "name": "read-cursor",
+      "valid": true,
+      "why": "a push for a read on another device carries the read cursor, and the unread count (§4.9.3)",
+      "payload": {
+        "push_id": "t65S5XBst9bSDpjJ",
+        "unread": 1,
+        "read": {
+          "room_id": "general",
+          "read_message_id": "1724803312050"
+        }
+      }
+    },
+    {
+      "name": "neither-message-nor-unread",
+      "valid": false,
+      "why": "a payload without message is a push that only unread selects, which carries unread",
+      "payload": {
+        "push_id": "t65S5XBst9bSDpjJ"
+      }
+    },
+    {
+      "name": "read-without-room",
+      "valid": false,
+      "why": "read carries both room_id and read_message_id",
+      "payload": {
+        "push_id": "t65S5XBst9bSDpjJ",
+        "unread": 1,
+        "read": {
+          "read_message_id": "1724803312050"
+        }
       }
     },
     {
