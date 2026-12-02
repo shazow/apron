@@ -2402,9 +2402,9 @@ push or a webhook call. The result reports how deliveries go:
   `mentions` and `replies`, and also `private` for a `webhook`, where
   advertised.
 - Of the triggers, only `records` matches a user's own messages.
-- Clients SHOULD register `unread` only for a `url` that takes a push without
-  showing a notification, such as an app's own relay (a browser shows a
-  notification for each push).
+- Clients SHOULD NOT register `unread` for a `url` that shows a notification
+  for each push, such as a browser's push subscription (each change of the
+  count would show a notification without a message).
 - Servers do not push transient notices ([§3.5.3](#353-delivery)). Server
   policy decides other rules for pushes, such as rate limits.
 

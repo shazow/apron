@@ -84,7 +84,7 @@ PROTOCOL.md's front matter (`version`, `updated`) matches it.
   - `push_register` `wake` → `triggers`
   - `push_register` `keys` → `subscription_keys` (Web Push)
   - `wake` `badge` → `triggers` `unread`
-  - `triggers` that select options which never trigger → `invalid_params`
+  - `triggers` with none that the server supports, such as `[]` → `invalid_params`
 - **`relay` retires:** A v11 server does not offer `relay`, so a native app that registered it gets no pushes until it registers `webpush` instead. [§4.9.3](PROTOCOL.md#493-web-push) ([#143](https://github.com/shazow/apron/pull/143))
 
 ### New
