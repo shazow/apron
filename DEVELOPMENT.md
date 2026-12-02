@@ -103,6 +103,9 @@ seconds before its check fails.
   has `trace`, its lines.
 - `--token` signs in with a token instead of as a guest. It posts messages and
   creates users, so point it at a test server.
+- `--webhook` and `--webpush` serve a webhook and a Web Push endpoint on a
+  loopback address, and check the server's deliveries to them (see
+  [Push and webhooks](#push-and-webhooks)).
 - `--origin` sets the `Origin` of a WebAuthn ceremony that conform.py runs
   itself, with a software authenticator. It defaults to the server's own origin.
 
@@ -175,10 +178,13 @@ uv run apron/tests/conformance/conform.py ws://localhost:8787/ \
 ### Push and webhooks
 
 The `push.*` checks run over a connection: `server.push`, the `state` of
-`push_register`, triggers that the server does not support, and kinds that it
-does not offer, such as version 10's `relay`. A server without `server.push`
-skips them all, and one without a kind skips that kind's checks. A guest that
-the server's policy does not let register a kind skips its checks.
+`push_register`, triggers that the server does not support, kinds that it does
+not offer, such as version 10's `relay`, and `push_unregister` by `kind`, and
+with neither `url` nor `kind`. A server without `server.push` skips them all,
+and one without a kind skips that kind's checks. A guest that the server's
+policy does not let register a kind skips its checks. Unregistering by `kind`
+removes all of the user's registrations of that kind, so with `--token`, use a
+test account.
 `--exclude 'push.*'` leaves them out on a server whose push isn't ready.
 
 With `--webhook`, conform.py also serves a webhook (§4.9.4) at
@@ -212,6 +218,32 @@ uv run apron/tests/conformance/conform.py ws://localhost:8080/ws --webhook --bot
 For apron-server-cloudflare, listen on a fixed port that `WEBHOOK_DEV_URLS`
 allows, such as `--webhook 127.0.0.1:8790` with
 `--var WEBHOOK_DEV_URLS:http://127.0.0.1:8790/`, and a bot's token.
+
+With `--webpush`, conform.py also serves a Web Push endpoint (§4.9.3) at
+`http://127.0.0.1:<free port>/conformance/push/…`, or on the `HOST:PORT` that
+follows the flag. It registers subscriptions there with its own P-256 key pair
+and auth secret, and decrypts each push. It checks each push's `TTL`, its VAPID
+token, and its payload against `PushPayload`, for a mention of the user while
+the user is idle, with `message`, `unread`, and `Urgency: high`, and for a
+read on another connection of the user, with `read`, `unread`, and `Urgency:
+normal`. It waits up to 5 times `--wait` for each push, as a server may
+coalesce them. The server must list `unread` among the triggers of
+`server.push.webpush`, and `mentions` too for the mention check, and accept
+the loopback URL. A server that neither
+pushes the read nor relays it to a connection may ignore read cursors, and
+skips the read check. conform.py checks its decryption against RFC 8291's
+example, and its VAPID check against RFC 8292's, before it starts the endpoint.
+
+The user registers as the other checks sign in. Another user posts: another
+guest, or with `--token`, a guest, else the account of `--bot-token`. The read
+check signs in again with `--token`, or the guest's token. aprond's guests get
+none, so pass an email account's token, signed in as above:
+
+```sh
+go run ./cmd/aprond --addr 127.0.0.1:8080 --store memory --upload.dir "$(mktemp -d)" \
+  --email.enable --email.sender log --push.allow-insecure &
+uv run apron/tests/conformance/conform.py ws://localhost:8080/ws --webpush --token "$TOKEN"
+```
 
 ### Client driver
 

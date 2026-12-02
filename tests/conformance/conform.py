@@ -53,23 +53,29 @@ uses up a code.
 
 Push (§4.9) is checked over a connection: server.push, push_register's state,
 triggers that the server does not support, and kinds that it does not offer,
-such as version 10's relay, and a webhook's registration. With --webhook,
-conform.py also serves a webhook at a loopback URL, which the server must
-allow (such as aprond's --push.allow-insecure), and checks its endpoint
-verification, the signature and fields of its calls, the call's token, the
-frames of an answer, the error call after one that fails, and the retry of a
-call answered with 503. An account that may register a webhook, such as one
-with the role bot, signs in for the webhook checks with --bot-token.
+such as version 10's relay, unregistering by kind, and a webhook's
+registration. With --webhook, conform.py also serves a webhook at a loopback
+URL, which the server must allow (such as aprond's --push.allow-insecure), and
+checks its endpoint verification, the signature and fields of its calls, the
+call's token, the frames of an answer, the error call after one that fails,
+and the retry of a call answered with 503. An account that may register a
+webhook, such as one with the role bot, signs in for the webhook checks with
+--bot-token. With --webpush, conform.py also serves a Web Push endpoint at a
+loopback URL, registers subscriptions with its own keys, and decrypts and
+checks each push (RFC 8291, RFC 8292): a mention of a user who is idle, and a
+read on another connection.
 
 Not covered: completing an email sign-in, another authorization server's
-tokens, ext:oauth's identity provider, Web Push deliveries, a webhook's thin
-mode and its later retries, token rotation, compaction, and redaction.
+tokens, ext:oauth's identity provider, Web Push's presence convention for a
+user who is online, a webhook's thin mode and its later retries, token
+rotation, compaction, and redaction.
 
 Run from the repository root:
   uv run tests/conformance/conform.py ws://127.0.0.1:8765
   uv run tests/conformance/conform.py wss://chat.example/ws --token SECRET
   uv run tests/conformance/conform.py wss://chat.example/ws --sign-in
   uv run tests/conformance/conform.py ws://127.0.0.1:8765 --webhook --bot-token TOKEN
+  uv run tests/conformance/conform.py ws://127.0.0.1:8765 --webpush --token TOKEN
   uv run tests/conformance/conform.py wss://chat.example/ws --portal "node tests/conformance/portals/passkey.cjs" \\
       --json report.json
 """
@@ -135,8 +141,10 @@ KNOWN = {
                    "embed:upload", "embed:append", "embed:terminal", "ext"},
     "auth scheme": {"guest", "token", "webauthn", "email", "external"},
 }
+RUN_ID = secrets.token_hex(3)
 SCHEMA_PATH = Path(__file__).resolve().parents[2] / "schema/apron.schema.json"
-ids = (f"conf{n}" for n in itertools.count(1))
+# Request ids, unique across runs too: a server dedupes a request id that it saw from the same account (§1.2).
+ids = (f"conf{RUN_ID}-{n}" for n in itertools.count(1))
 
 
 class Fail(Exception): pass
@@ -538,6 +546,7 @@ class Run:
         self.begun, self.pages, self.oauth, self.flows = {}, {}, {}, {}  # sign-in answers, kept for later checks
         self.burned = None  # whether a failed redemption used up a code on this server, once a sign-in tells
         self.endpoint, self.hook = None, None  # --webhook: the loopback url, and the webhook that passed its verification
+        self.webpush = None  # --webpush: the loopback push service
 
     def violate(self, key, text, group=None):
         """Record a broken rule. Violations of one group, such as one field of one schema, count as one, with the
@@ -2322,6 +2331,28 @@ async def _(run):
     must(reply.get("result") == {}, f"push_unregister got {describe(reply)}, not result {{}}")
 
 
+@check("push.shape.unregister-kind", "4.9.1", "push_unregister with a kind and no url succeeds",
+       needs=lambda s: "push" in s)
+async def _(run):
+    conn = await run.open()
+    params = push_params(run)
+    _, reply = await conn.request("push_register", params)
+    await unless_policy(reply, f"a {params['kind']} registration")
+    push_state(reply, f"push_register of {params['kind']}")
+    _, reply = await conn.request("push_unregister", {"kind": params["kind"]})
+    must(reply.get("result") == {}, f"push_unregister with the kind {params['kind']} and no url got {describe(reply)}, "
+                                    "not result {}")
+
+
+@check("push.shape.unregister-empty", "4.9.1", "push_unregister with neither url nor kind is error/invalid_params",
+       needs=lambda s: "push" in s)
+async def _(run):
+    conn = await run.open()
+    _, reply = await conn.request("push_unregister", {})
+    await unless_policy(reply, "push_unregister")
+    expect_error(reply, "invalid_params", "push_unregister with neither url nor kind")
+
+
 @check("push.webhook.unknown-mode", "4.9.4", "a webhook registration with a mode that the server does not offer is "
        "error/invalid_params", needs=push_kind("webhook"))
 async def _(run):
@@ -2421,19 +2452,12 @@ def challenge_response(key, endpoint_id, challenge):
     return "v2a," + base64.b64encode(hmac.new(verification_key, challenge.encode(), hashlib.sha256).digest()).decode()
 
 
-class WebhookEndpoint:
-    """A webhook's url on loopback (--webhook). It answers each endpoint verification for the endpoint ID and key
-    that it expects, answers each call as the running check chooses, and keeps every request."""
+class LoopbackEndpoint:
+    """An HTTP endpoint on loopback, at HOST:PORT. It keeps every POST as {path, headers, body, at, status}, with
+    what respond adds, and answers it as respond returns."""
 
     def __init__(self, address):
-        # The test vectors first, so that a signature that does not verify later is the server's.
-        e, c = WEBHOOK_EXAMPLE, CHALLENGE_EXAMPLE
-        assert v2a_verifies(e["webhook-signature"], [webhook_key(e["key"])], e["endpoint_id"], e["webhook-id"],
-                            e["webhook-timestamp"], e["body"].encode()), "§4.9.4's example call does not verify"
-        assert challenge_response(webhook_key(c["key"]), c["endpoint_id"], c["challenge"]) == c["response"]
         self.requests, self.changed = [], threading.Condition()
-        self.expected = {}  # path -> (endpoint ID, key) of the registration whose verifications it answers
-        self.answer = None  # a function of a call's frame to the bytes of a 2xx answer, a status, or None for 204
         endpoint = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
@@ -2441,34 +2465,13 @@ class WebhookEndpoint:
 
             def do_POST(self):
                 body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
-                headers = {k.lower(): v for k, v in self.headers.items()}
-                try:
-                    frame = json.loads(body)
-                except ValueError:
-                    frame = None
-                request = {"path": self.path, "headers": headers, "body": body, "frame": frame, "at": time.time()}
-                answer, extra = b"", {}
-                if "webhook-challenge" in headers:
-                    # The registration's result, with the endpoint ID, can come after its verification.
-                    with endpoint.changed:
-                        endpoint.changed.wait_for(lambda: self.path in endpoint.expected, WAIT * 2)
-                        expected = endpoint.expected.get(self.path)
-                    if expected:
-                        extra["webhook-challenge-response"] = challenge_response(expected[1], expected[0],
-                                                                                 headers["webhook-challenge"])
-                elif endpoint.answer and isinstance(frame, dict):
-                    answer = endpoint.answer(frame) or b""
-                status = answer if isinstance(answer, int) else 200 if answer else 204
-                answer = b"" if isinstance(answer, int) else answer
+                request = {"path": self.path, "headers": {k.lower(): v for k, v in self.headers.items()}, "body": body,
+                           "at": time.time()}
+                status, headers, answer = endpoint.respond(request)
                 request["status"] = status
                 self.send_response(status)
-                for name, value in extra.items():
+                for name, value in headers.items():
                     self.send_header(name, value)
-                if status >= 300:
-                    self.send_header("Content-Length", "0")
-                if answer:
-                    self.send_header("Content-Type", "application/x-ndjson")
-                    self.send_header("Content-Length", str(len(answer)))
                 self.end_headers()
                 self.wfile.write(answer)
                 with endpoint.changed:
@@ -2479,14 +2482,16 @@ class WebhookEndpoint:
                 pass
 
         host, _, port = address.rpartition(":")
-        self.server = http.server.ThreadingHTTPServer((host.strip("[]"), int(port)), Handler)
+        server = http.server.ThreadingHTTPServer
+        if ":" in host:
+            server = type("Server", (server,), {"address_family": socket.AF_INET6})
+        self.server = server((host.strip("[]"), int(port)), Handler)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.base = f"http://{host}:{self.server.server_address[1]}"
 
-    def expect(self, path, endpoint_id, key):
-        with self.changed:
-            self.expected[path] = (endpoint_id, key)
-            self.changed.notify_all()
+    def respond(self, request):
+        """Add to a request what the endpoint learns from it, and return its answer: (status, headers, body)."""
+        raise NotImplementedError
 
     async def wait(self, match, start, timeout):
         """The first request from start that matches, waiting up to timeout seconds, or None."""
@@ -2496,6 +2501,52 @@ class WebhookEndpoint:
                 self.changed.wait_for(lambda: found() is not None, timeout)
                 return found()
         return await asyncio.to_thread(wait)
+
+
+class WebhookEndpoint(LoopbackEndpoint):
+    """A webhook's url on loopback (--webhook). It answers each endpoint verification for the endpoint ID and key
+    that it expects, answers each call as the running check chooses, and keeps every request."""
+
+    def __init__(self, address):
+        # The test vectors first, so that a signature that does not verify later is the server's.
+        e, c = WEBHOOK_EXAMPLE, CHALLENGE_EXAMPLE
+        assert v2a_verifies(e["webhook-signature"], [webhook_key(e["key"])], e["endpoint_id"], e["webhook-id"],
+                            e["webhook-timestamp"], e["body"].encode()), "§4.9.4's example call does not verify"
+        assert challenge_response(webhook_key(c["key"]), c["endpoint_id"], c["challenge"]) == c["response"]
+        self.expected = {}  # path -> (endpoint ID, key) of the registration whose verifications it answers
+        self.answer = None  # a function of a call's frame to the bytes of a 2xx answer, a status, or None for 204
+        super().__init__(address)
+
+    def respond(self, request):
+        path, headers = request["path"], request["headers"]
+        try:
+            request["frame"] = frame = json.loads(request["body"])
+        except ValueError:
+            request["frame"] = frame = None
+        answer, extra = b"", {}
+        if "webhook-challenge" in headers:
+            # The registration's result, with the endpoint ID, can come after its verification.
+            with self.changed:
+                self.changed.wait_for(lambda: path in self.expected, WAIT * 2)
+                expected = self.expected.get(path)
+            if expected:
+                extra["webhook-challenge-response"] = challenge_response(expected[1], expected[0],
+                                                                         headers["webhook-challenge"])
+        elif self.answer and isinstance(frame, dict):
+            answer = self.answer(frame) or b""
+        status = answer if isinstance(answer, int) else 200 if answer else 204
+        answer = b"" if isinstance(answer, int) else answer
+        if status >= 300:
+            extra["Content-Length"] = "0"
+        if answer:
+            extra["Content-Type"] = "application/x-ndjson"
+            extra["Content-Length"] = str(len(answer))
+        return status, extra, answer
+
+    def expect(self, path, endpoint_id, key):
+        with self.changed:
+            self.expected[path] = (endpoint_id, key)
+            self.changed.notify_all()
 
 
 def webhook_endpoint(run):
@@ -2805,6 +2856,319 @@ async def _(run):
     await run.post(poster, f"@{hook['user_id']} conformance: after unregistering", mentions=[hook["user_id"]])
     request = await endpoint.wait(lambda r: r["path"] == hook["path"], start, WAIT)
     must(not request, f"the url got a request after push_unregister: {shown(request['frame'] if request else None)}")
+
+
+# --webpush: a push service at a loopback URL that conform.py serves, for subscriptions with its own keys (§4.9.3).
+
+# RFC 8291's Appendix A: a push message, encrypted for a user agent's private key and authentication secret.
+WEBPUSH_EXAMPLE = {
+    "ua_private": "q1dXpw3UpT5VOmu_cf_v6ih07Aems3njxI-JWgLcM94", "auth_secret": "BTBZMqHH6r4Tts7J_aSIgg",
+    "body": "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK"
+            "6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN",
+    "plaintext": "When I grow up, I want to be a watermelon",
+}
+# RFC 8292's example: an Authorization header, the key that signed it, and its token's aud and exp.
+VAPID_EXAMPLE = {
+    "authorization": "vapid t=eyJ0eXAiOiJKV1QiLCJhbGciOiJFUzI1NiJ9.eyJhdWQiOiJodHRwczovL3B1c2guZXhhbXBsZS5uZXQiLCJleHAiOjE0"
+                     "NTM1MjM3NjgsInN1YiI6Im1haWx0bzpwdXNoQGV4YW1wbGUuY29tIn0.i3CYb7t4xfxCDquptFOepC9GAu_HLGkMlMuCGSK2rpi"
+                     "UfnK9ojFwDXb1JrErtmysazNjjvW2L9OkSSHzvoD1oA, k=BA1Hxzyi1RUM1b5wjxsn7nGxAszw2u61m164i3MrAIxHF6YK5h4SD"
+                     "Yic-dRuU_RCPCfA5aq9ojSwk5Y2EmClBPs",
+    "key": "BA1Hxzyi1RUM1b5wjxsn7nGxAszw2u61m164i3MrAIxHF6YK5h4SDYic-dRuU_RCPCfA5aq9ojSwk5Y2EmClBPs",
+    "aud": "https://push.example.net", "exp": 1453523768,
+}
+PAYLOAD_MOST = 2048  # bytes of a push's payload (§4.9.3)
+
+
+def hkdf(salt, ikm, info, length):
+    """HKDF with SHA-256 (RFC 5869), for at most 32 bytes."""
+    prk = hmac.new(salt, ikm, hashlib.sha256).digest()
+    return hmac.new(prk, info + b"\x01", hashlib.sha256).digest()[:length]
+
+
+def webpush_decrypt(key, auth, body):
+    """The plaintext of a push for the subscription of the private key and auth secret: one aes128gcm record (RFC
+    8188) under the keys of RFC 8291. Raise ValueError with why it does not decrypt."""
+    serialization, ec, _ = crypto()
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    salt, size, server, ciphertext = body[:16], int.from_bytes(body[16:20], "big"), body[21:86], body[86:]
+    try:
+        if body[20:21] != b"\x41" or not 17 <= len(ciphertext) <= size:
+            raise ValueError
+        shared = key.exchange(ec.ECDH(), ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), server))
+    except ValueError:
+        raise ValueError("its aes128gcm header does not carry the server's 65-byte P-256 key before one record "
+                         "(RFC 8291 §4)") from None
+    mine = key.public_key().public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+    ikm = hkdf(auth, shared, b"WebPush: info\x00" + mine + server, 32)
+    cek = hkdf(salt, ikm, b"Content-Encoding: aes128gcm\x00", 16)
+    nonce = hkdf(salt, ikm, b"Content-Encoding: nonce\x00", 12)
+    try:
+        plaintext = AESGCM(cek).decrypt(nonce, ciphertext, None).rstrip(b"\x00")
+        if not plaintext.endswith(b"\x02"):
+            raise ValueError
+    except Exception:  # InvalidTag, or no delimiter
+        raise ValueError("its record does not decrypt with the subscription's keys to a last record, which ends with "
+                         "0x02 (RFC 8291, RFC 8188 §2)") from None
+    return plaintext[:-1]
+
+
+def vapid_problem(header, vapid_key, aud, now=None):
+    """Why an Authorization header is not a VAPID token for aud, the origin of a push's url, signed with the private
+    key of vapid_key (RFC 8292), or None."""
+    _, ec, _ = crypto()
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
+    scheme, _, rest = (header or "").partition(" ")
+    if scheme.lower() != "vapid":
+        return f"Authorization is {shown(header)}, not of the scheme vapid (RFC 8292 §3)"
+    fields = {name.strip(): value.strip() for name, _, value in (p.partition("=") for p in rest.split(","))}
+    try:
+        same = bool(fields.get("k")) and unb64url(fields["k"]) == unb64url(vapid_key)
+    except ValueError:
+        same = False
+    if not same:
+        return f"its k is {shown(fields.get('k'))}, not server.push.webpush.vapid_key"
+    try:
+        encoded_header, encoded_claims, encoded_signature = fields.get("t", "").split(".")
+        jwt_header, claims = json.loads(unb64url(encoded_header)), json.loads(unb64url(encoded_claims))
+        signature = unb64url(encoded_signature)
+    except ValueError:
+        return f"its t is {shown(fields.get('t'))}, not a JWT"
+    if not isinstance(jwt_header, dict) or jwt_header.get("alg") != "ES256" or len(signature) != 64:
+        return f"its JWT is not signed with ES256: header {shown(jwt_header)}, a signature of {len(signature)} bytes"
+    signer = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), unb64url(vapid_key))
+    try:
+        r, s = int.from_bytes(signature[:32], "big"), int.from_bytes(signature[32:], "big")
+        signer.verify(encode_dss_signature(r, s), f"{encoded_header}.{encoded_claims}".encode(), ec.ECDSA(hashes.SHA256()))
+    except Exception:  # InvalidSignature
+        return "its JWT's signature does not verify with vapid_key"
+    if not isinstance(claims, dict) or claims.get("aud") != aud:
+        return f"its JWT's aud is {shown(claims.get('aud') if isinstance(claims, dict) else claims)}, not {aud}"
+    now = time.time() if now is None else now
+    exp = claims.get("exp")
+    if not isinstance(exp, (int, float)) or isinstance(exp, bool) or not now - 60 < exp <= now + 86400 + 60:
+        return f"its JWT's exp is {shown(exp)}, not a time within the next 24 hours (RFC 8292 §2)"
+    return None
+
+
+class WebPushEndpoint(LoopbackEndpoint):
+    """A push service on loopback (--webpush). Each subscription has its own path, P-256 key pair, and auth secret.
+    It answers each push with 201 Created, as a push service does (RFC 8030), keeps every request, and opens each
+    push for the subscription of its path, as its payload, or a problem."""
+
+    def __init__(self, address):
+        # The test vectors first, so that a push that does not open later is the server's.
+        _, ec, _ = crypto()
+        e, v = WEBPUSH_EXAMPLE, VAPID_EXAMPLE
+        key = ec.derive_private_key(int.from_bytes(unb64url(e["ua_private"]), "big"), ec.SECP256R1())
+        assert webpush_decrypt(key, unb64url(e["auth_secret"]), unb64url(e["body"])) == e["plaintext"].encode(), \
+            "RFC 8291's example push does not decrypt"
+        assert vapid_problem(v["authorization"], v["key"], v["aud"], now=v["exp"] - 3600) is None, \
+            "RFC 8292's example token does not verify"
+        self.subscriptions = {}  # path -> subscription
+        super().__init__(address)
+
+    def respond(self, request):
+        request["payload"] = request["problem"] = None
+        subscription = self.subscriptions.get(request["path"])
+        if subscription:
+            try:
+                plaintext = webpush_decrypt(subscription["key"], subscription["auth"], request["body"])
+                request["size"] = len(plaintext)
+                payload = json.loads(plaintext.decode())
+                if not isinstance(payload, dict):
+                    raise ValueError(f"its payload is {shown(payload)}, not a JSON object")
+                request["payload"] = payload
+            except ValueError as error:  # also of a payload that is not UTF-8 JSON
+                request["problem"] = str(error)
+        location = f"{self.base}/conformance/message/{secrets.token_hex(6)}"
+        return 201 if subscription else 404, {"Location": location, "Content-Length": "0"}, b""
+
+    def subscribe(self):
+        """A new subscription: its path, url, key pair, auth secret, and push_id, and its keys as push_register takes
+        them."""
+        serialization, ec, _ = crypto()
+        key, auth = ec.generate_private_key(ec.SECP256R1()), secrets.token_bytes(16)
+        path = f"/conformance/push/{secrets.token_hex(8)}"
+        point = key.public_key().public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+        subscription = {"path": path, "url": self.base + path, "key": key, "auth": auth,
+                        "push_id": secrets.token_urlsafe(12),
+                        "subscription_keys": {"p256dh": b64url(point), "auth": b64url(auth)}}
+        self.subscriptions[path] = subscription
+        return subscription
+
+
+def webpush_endpoint(run):
+    if not run.args.webpush:
+        raise Skip("needs --webpush, and a server that pushes to a loopback URL")
+    run.webpush = run.webpush or WebPushEndpoint(run.args.webpush)
+    return run.webpush
+
+
+def webpush_needs(run, *triggers):
+    """The --webpush endpoint, once server.push.webpush lists the triggers that a check registers; Skip otherwise."""
+    endpoint = webpush_endpoint(run)
+    missing = [t for t in triggers if t not in push_triggers(run, "webpush")]
+    if missing:
+        raise Skip(f"server.push.webpush.triggers does not list {', '.join(missing)}")
+    return endpoint
+
+
+async def unregister(conn, url):
+    """Unregister url, at best: a cleanup that does not change the check's result."""
+    try:
+        await conn.request("push_unregister", {"url": url})
+    except Exception:  # Fail, Skip, or a closed connection
+        pass
+
+
+async def subscribed(run, conn, endpoint, triggers):
+    """Register a new subscription of the endpoint for triggers, as conn's user, and return it. Skip when the server's
+    policy refuses the user, or the server refuses the loopback url."""
+    subscription = endpoint.subscribe()
+    params = {"kind": "webpush", "url": subscription["url"], "subscription_keys": subscription["subscription_keys"],
+              "push_id": subscription["push_id"], "triggers": triggers}
+    _, reply = await conn.request("push_register", params)
+    await unless_policy(reply, "a webpush registration")
+    if code(reply) == CODES["invalid_params"]:
+        raise Skip(f"the server refused the loopback url {params['url']}, as it SHOULD outside tests: {describe(reply)}")
+    try:
+        state = push_state(reply, "push_register")["state"]
+        if state == "paused":
+            raise Skip("the server's policy paused the new registration" + (f": {reply['result']['reason']}"
+                                                                            if "reason" in reply["result"] else ""))
+        must(state == "on", f"a new webpush registration has state {state!r}, not on")
+    except (Fail, Skip):
+        await unregister(conn, params["url"])
+        raise
+    subscription["user_id"] = conn.you["user_id"]
+    return subscription
+
+
+async def other_account(run, name):
+    """Open a connection, joined to the default room, signed in as another user than run.open's (DEVELOPMENT.md, Push
+    and webhooks). Skip if there is none."""
+    if not run.args.token:
+        return await run.joined(name=name)
+    if "guest" in run.server.get("auth", []) + run.server.get("signup", []):
+        credentials = {"scheme": "guest", "name": name}
+    elif run.args.bot_token:
+        credentials = {"scheme": "token", "token": run.args.bot_token}
+    else:
+        raise Skip("needs a second user: with --token, the server offers no guest sign-in; pass --bot-token too")
+    conn = await run.open(name=name, credentials=credentials)
+    if run.has("rooms"):
+        await conn.call("room_join", {"room_id": run.room})
+    return conn
+
+
+async def next_push(endpoint, subscription, start, match):
+    """The first push to the subscription from start whose payload matches, or that does not open, waiting up to
+    5 waits, or None."""
+    path = subscription["path"]
+    return await endpoint.wait(lambda r: r["path"] == path and bool(r["problem"] or isinstance(r["payload"], dict)
+                                                                    and match(r["payload"])), start, WAIT * 5)
+
+
+def opened(run, request, subscription, what):
+    """The payload of a push to the subscription, checked as §4.9.3 asks of every push: its headers, its VAPID token,
+    its encryption, its size, its payload's shape, and its push_id. Fail with what if request is None."""
+    if not request:
+        others = [r for r in run.webpush.requests if r["path"] == subscription["path"]]
+        run.hint(f"The url received {len(others)} push{'es' if len(others) != 1 else ''} in all"
+                 + (f", the latest with {shown(others[-1]['payload'], 300)}" if others else "") + ".")
+        run.hint("A server may hold pushes back for a while, such as to coalesce the unread count. --wait scales how "
+                 "long the check waits.")
+        raise Fail(f"no {what} reached the url within {WAIT * 5:g}s")
+    headers = request["headers"]
+    must(not request["problem"], f"a push to the url: {request['problem']}")
+    must(headers.get("content-encoding", "").lower() == "aes128gcm",
+         f"the push's Content-Encoding is {shown(headers.get('content-encoding'))}, not aes128gcm (RFC 8291)")
+    problem = vapid_problem(headers.get("authorization"), run.server["push"]["webpush"]["vapid_key"], run.webpush.base)
+    must(not problem, f"the push's VAPID token: {problem}")
+    must(headers.get("ttl", "").isdigit(), f"the push's TTL is {shown(headers.get('ttl'))}, not a number of seconds")
+    must(request["size"] <= PAYLOAD_MOST, f"the push's payload is {request['size']} bytes, more than {PAYLOAD_MOST}")
+    payload = request["payload"]
+    errors = run.schema.errors(payload, "PushPayload")
+    must(not errors, f"the payload {shown(payload, 300)} does not match the schema's PushPayload, at {errors[0][0]}: "
+                     f"{errors[0][2]}" if errors else "")
+    must(payload.get("push_id") == subscription["push_id"],
+         f"the payload's push_id is {shown(payload.get('push_id'))}, not the registration's {subscription['push_id']}")
+    return payload
+
+
+@check("push.webpush.mention", "4.9.3", "with --webpush: a mention of a user who is idle is pushed, encrypted and "
+       "signed, with the message, and unread for a registration with unread", needs=push_kind("webpush"))
+async def _(run):
+    endpoint = webpush_needs(run, "unread", "mentions")
+    if not run.has("status"):
+        raise Skip("needs the capability status, to report the user idle (§4.5.3)")
+    receiver = await run.joined(name="Conformance push")
+    subscription = await subscribed(run, receiver, endpoint, ["mentions", "unread"])
+    try:
+        # The presence convention (§4.9.3) pushes a message to a user who is idle or offline.
+        _, reply = await receiver.request("status", {"idle": 600})
+        await unless_policy(reply, "status")
+        must(reply.get("result") == {}, f"status with idle got {describe(reply)}, not result {{}}")
+        sender = await other_account(run, "Conformance sender")
+        start = len(endpoint.requests)
+        text = f"@{subscription['user_id']} conformance: a push {secrets.token_hex(4)}"
+        _, message_id = await run.post(sender, text, mentions=[subscription["user_id"]])
+        request = await next_push(endpoint, subscription, start, lambda p: isinstance(p.get("message"), dict)
+                                  and p["message"].get("message_id") == message_id)
+        if not request:
+            run.hint("§4.9.3's suggested convention pushes a message only to a user who is idle or offline, and "
+                     "lets a server wait first: a server that takes the user as idle later than the status report, "
+                     "or waits longer, misses the check's wait.")
+        payload = opened(run, request, subscription, f"push of message {message_id}, which mentions the user, who is "
+                                                     "idle")
+        message = payload["message"]
+        must(message.get("room_id") == run.room, f"the push's message has room_id {shown(message.get('room_id'))}, not "
+                                                 f"{run.room}")
+        must(message.get("from", {}).get("user_id") == sender.you["user_id"],
+             f"the push's message is from {shown(message.get('from'))}, not {sender.you['user_id']}")
+        must("unread" in payload, "the push to a registration with the trigger unread has no unread")
+        must(request["headers"].get("urgency") == "high", f"the push's Urgency is "
+             f"{shown(request['headers'].get('urgency'))}, not high: a mention selects it")
+    finally:
+        await unregister(receiver, subscription["url"])
+
+
+@check("push.webpush.read", "4.9.3", "with --webpush: a read on another connection is pushed to a registration for "
+       "unread, with read and unread",
+       needs=lambda s: push_kind("webpush")(s) and "activity" in s.get("capabilities", []))
+async def _(run):
+    endpoint = webpush_needs(run, "unread")
+    receiver = await run.joined(name="Conformance push")
+    token = run.args.token or receiver.token
+    if not token:
+        raise Skip("needs a second connection of the user: the guest sign-in returned no token, which it MAY leave out "
+                   "(§3.2.1); pass --token")
+    subscription = await subscribed(run, receiver, endpoint, ["unread"])
+    try:
+        sender = await other_account(run, "Conformance sender")
+        _, message_id = await run.post(sender, f"conformance: to read {secrets.token_hex(4)}")
+        reader = await run.open(name="Conformance reader", credentials={"scheme": "token", "token": token})
+        must(reader.you["user_id"] == subscription["user_id"],
+             f"the user's token signed in as {reader.you['user_id']}, not {subscription['user_id']}")
+        start, marks = len(endpoint.requests), {conn: len(conn.frames) for conn in (receiver, sender, reader)}
+        read = {"room_id": run.room, "read_message_id": message_id}
+        await reader.notify("activity", read)
+        request = await next_push(endpoint, subscription, start, lambda p: p.get("read") == read)
+        relayed = any(f.get("method") == "activity" and f.get("params", {}).get("read_message_id") == message_id
+                      for conn, mark in marks.items() for f in conn.since(mark, lambda f: True))
+        if not request and not relayed:
+            raise Skip(f"no push of the read within {WAIT * 5:g}s, and no connection received the read: the server may "
+                       "ignore read_message_id (§4.6)")
+        payload = opened(run, request, subscription, f"push of the read {json.dumps(read)}, made on another connection "
+                                                     "of the user")
+        must("unread" in payload, "the push to a registration with the trigger unread has no unread")
+        must("message" not in payload, "the push of a read, which only unread selects, carries message "
+                                       f"{shown(payload.get('message'))}")
+        must(request["headers"].get("urgency") == "normal", f"the push's Urgency is "
+             f"{shown(request['headers'].get('urgency'))}, not normal: only unread selects it")
+    finally:
+        await unregister(receiver, subscription["url"])
 
 
 # §4.10–§4.12 sign-in, without a person: begins, the sign-in pages' answers, and made-up codes and tokens.
@@ -4455,6 +4819,10 @@ async def main():
     parser.add_argument("--bot-token", metavar="TOKEN",
                         help="sign in the webhook checks with this token, of an account that may register a webhook, "
                              "such as one with the role bot (default: as the other checks)")
+    parser.add_argument("--webpush", metavar="HOST:PORT", nargs="?", const="127.0.0.1:0",
+                        help="also register Web Push subscriptions at a loopback URL that conform.py serves, on "
+                             "HOST:PORT (default: 127.0.0.1 and a free port), and decrypt and check their pushes "
+                             "(§4.9.3); the server must allow the URL")
     parser.add_argument("--json", metavar="PATH", help="write the results to PATH as JSON")
     parser.add_argument("--only", metavar="PATTERN", action="append",
                         help="run only the checks whose ID matches this glob, such as 'external.A3.*'; repeatable")
@@ -4490,6 +4858,8 @@ async def main():
         parser.error("--wait must be positive, and --repeat at least 1")
     if args.webhook is not None and not re.fullmatch(r"[^\s/]+:[0-9]+", args.webhook):
         parser.error("--webhook takes HOST:PORT, such as 127.0.0.1:8790, or nothing")
+    if args.webpush is not None and not re.fullmatch(r"[^\s/]+:[0-9]+", args.webpush):
+        parser.error("--webpush takes HOST:PORT, such as 127.0.0.1:8791, or nothing")
     WAIT, QUIET, SERVER_WAIT = args.wait, args.wait / 4, max(args.wait, PROMPT) * 5
     args.require = [name.strip() for names in args.require for name in names.split(",") if name.strip()]
     args.sign_in = args.sign_in or bool(args.portal)
