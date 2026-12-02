@@ -253,7 +253,8 @@ Remote users and copies:
   servers that both bridge one network, and share a room, do not loop.
 - The server sets `remote` on a room that links share, with `links`: the
   address of each link that has joined it, or, for a bridge, that the room
-  goes out through. A room's `remote` can have `links` alone, or `links`
+  is bridged through, in either direction. A thread carries its room's
+  `links`, unless it is private. A room's `remote` can have `links` alone, or `links`
   with `server` and `room_id` for a mirror room that is also shared on.
 - The server ignores `remote` in requests, except from a link (otherwise a
   local user could claim to come from another server).
