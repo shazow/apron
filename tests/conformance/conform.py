@@ -143,8 +143,10 @@ KNOWN = {
                    "embed:upload", "embed:append", "embed:terminal", "ext"},
     "auth scheme": {"guest", "token", "webauthn", "email", "external"},
 }
+RUN_ID = secrets.token_hex(3)
 SCHEMA_PATH = Path(__file__).resolve().parents[2] / "schema/apron.schema.json"
-ids = (f"conf{n}" for n in itertools.count(1))
+# Request ids, unique across runs too: a server dedupes a request id that it saw from the same account (§1.2).
+ids = (f"conf{RUN_ID}-{n}" for n in itertools.count(1))
 
 
 class Fail(Exception): pass
