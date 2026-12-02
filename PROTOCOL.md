@@ -2346,8 +2346,9 @@ class PushRegistration {        // push_register params and result
   SHOULD check the address at each connection, and not follow redirects.
 - Servers MAY drop the least recently renewed registrations above a
   server-defined number for each user.
-- Clients SHOULD unregister before they sign out. Servers MAY remove the
-  registrations of a user when they revoke the sessions of that user.
+- Clients SHOULD unregister their `url` before they sign out. Servers MAY
+  remove the registrations of a user when they revoke the sessions of that
+  user.
 - Servers remove a registration whose `url` does not accept pushes, such as
   one that answers 410, or a push service that answers 404.
 
@@ -2376,7 +2377,7 @@ push or a webhook call. The result reports how deliveries go:
 
 - `triggers` (optional) lists a registration's triggers. Triggers select new
   records in rooms that the user can see, or changes to the user's unread
-  count:
+  count or read cursors:
   - `mentions`: new messages whose `mentions` list the user
     ([§3.5.5](#355-mentions)). Servers MAY also let an edit that adds the user
     to `mentions` match.
@@ -2389,9 +2390,10 @@ push or a webhook call. The result reports how deliveries go:
   - `records`: every record of the rooms that the user joined: message
     snapshots, reactions, memberships, and room records. It is for a kind
     whose deliveries carry any record, such as `webhook`.
-  - `unread`: changes to the user's unread count or read cursors
-    ([§4.9.3](#493-web-push)), such as a new message or a read on another
-    device. Servers do not skip a room's latest read cursor.
+  - `unread`: changes to the user's unread count ([§4.9.3](#493-web-push))
+    or read cursors ([§4.6](#46-activity)), such as a new message or a read on
+    another device. Servers do not skip a room's latest read cursor. It is for
+    a kind whose payload carries `unread`, such as `webpush`.
 - Servers advertise for each kind only the triggers that they implement. They
   SHOULD advertise only those that every user who may register the kind can
   use.

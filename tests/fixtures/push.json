@@ -32,7 +32,7 @@
         "push_id": "t65S5XBst9bSDpjJ",
         "unread": 0
       },
-      "why": "a push that only the trigger unread selects omits message (§4.9.2)"
+      "why": "a push that only the trigger unread selects omits message (§4.9.3)"
     },
     {
       "name": "read-cursor",
