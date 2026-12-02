@@ -178,14 +178,11 @@ uv run apron/tests/conformance/conform.py ws://localhost:8787/ \
 ### Push and webhooks
 
 The `push.*` checks run over a connection: `server.push`, the `state` of
-`push_register`, a registration for the trigger `unread` where
-`server.push.webpush` lists it, triggers that the server does not support, and
-kinds that it does not offer, such as version 10's `relay`. They also
-unregister by `kind`, which removes all of the user's registrations of each
-kind, and with neither `url` nor `kind`, which is `invalid_params`. A server
-without `server.push` skips them all, and one without a kind skips that kind's
-checks. A guest that the server's policy does not let register a kind skips
-its checks.
+`push_register`, triggers that the server does not support, kinds that it does
+not offer, such as version 10's `relay`, and `push_unregister` by `kind`, and
+with neither `url` nor `kind`. A server without `server.push` skips them all,
+and one without a kind skips that kind's checks. A guest that the server's
+policy does not let register a kind skips its checks.
 `--exclude 'push.*'` leaves them out on a server whose push isn't ready.
 
 With `--webhook`, conform.py also serves a webhook (§4.9.4) at
@@ -222,36 +219,22 @@ allows, such as `--webhook 127.0.0.1:8790` with
 
 With `--webpush`, conform.py also serves a Web Push endpoint (§4.9.3) at
 `http://127.0.0.1:<free port>/conformance/push/…`, or on the `HOST:PORT` that
-follows the flag. It registers subscriptions there with its own P-256 key
-pair and auth secret, answers each push with 201, and decrypts it. Each push
-must carry `TTL`, `Urgency`, and a VAPID token for the endpoint's origin,
-signed with `vapid_key`, and a payload of at most 2048 bytes that matches the
-schema's `PushPayload`, with the registration's `push_id`. The checks:
+follows the flag. It registers subscriptions there with its own P-256 key pair
+and auth secret, and decrypts each push. It checks each push's `TTL`, its VAPID
+token, and its payload against `PushPayload`, for a mention of the user while
+the user is idle, with `message`, `unread`, and `Urgency: high`, and for a
+read on another connection of the user, with `read`, `unread`, and `Urgency:
+normal`. It waits up to 5 times `--wait` for each push, as a server may
+coalesce them. The server must list `unread` among the triggers of
+`server.push.webpush`, and accept the loopback URL. A server that neither
+pushes the read nor relays it to a connection may ignore read cursors, and
+skips the read check. conform.py checks its decryption against RFC 8291's
+example, and its VAPID check against RFC 8292's, before it starts the endpoint.
 
-- A mention of the user, while the user is idle (`status` with `idle`), is
-  pushed with the `message`, `unread`, and `Urgency: high`.
-- A new message in a room that the user joined is pushed to a registration
-  for `unread` alone, with `unread`, without `message`, and with
-  `Urgency: normal`.
-- A read on another connection of the user (`activity` with
-  `read_message_id`) is pushed with `read`, `unread`, and `Urgency: normal`.
-  A server that pushes no read, and relays the read to no connection, may
-  ignore read cursors, and skips the check.
-
-Each check waits up to 15 times `--wait`, 30 seconds by default, for its push,
-since a server may coalesce pushes of the unread count. Each skips without
-`unread` in `server.push.webpush.triggers`, and when the server refuses the
-loopback URL. The user registers as the other checks sign in, as a guest or
-with `--token`; another user posts: another guest, or with `--token`, a guest
-or the account of `--bot-token`. The read check signs in a second connection
-of the user with the guest's token, or with `--token`, and skips if a guest
-sign-in returns none. Without `status`, the mention check closes the user's
-connection instead, which needs `--token`. conform.py checks its decryption
-against RFC 8291's example, and its VAPID check against RFC 8292's, before it
-starts the endpoint.
-
-aprond's guests may register `webpush`, but get no token, so the read check
-needs `--token`, such as an email account's, signed in as above:
+The user registers as the other checks sign in. Another user posts: another
+guest, or with `--token`, a guest, else the account of `--bot-token`. The read
+check signs in again with `--token`, or the guest's token. aprond's guests get
+none, so pass an email account's token, signed in as above:
 
 ```sh
 go run ./cmd/aprond --addr 127.0.0.1:8080 --store memory --upload.dir "$(mktemp -d)" \
