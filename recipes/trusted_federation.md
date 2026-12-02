@@ -216,11 +216,13 @@ rules for a link's token, invites, and webhook do not apply to it.
 
 ```ts
 class Remote {                  // user.ext.remote, message.ext.remote, room.ext.remote
-  server: string;               // the address of the remote server (§1) or network
-  user_id?: string;             // the user on the remote server; absent on a link
-  room_id?: string;             // on a copy or a mirror room: its room on the remote server
-  message_id?: string;          // on a copy: its ID on the remote server
+  server?: string;              // the address (§1) of the server or network the user, or the original, is from
+  via?: string;                 // the address of the link that wrote it here, when it is not server
+  user_id?: string;             // the user on server; absent on a link
+  room_id?: string;             // on a copy or a mirror room: its room where it was copied from
+  message_id?: string;          // on a copy: its ID where it was copied from
   at?: string;                  // on a copy: the original's time, as a log_id (§2.1)
+  links?: string[];             // on a room: the addresses of the links that share it
 }
 ```
 
@@ -239,16 +241,38 @@ Remote users and copies:
   network. A copy whose author is not a user of `server` has no `user_id`:
   the origin of its author is in `from`.
 - A mirror room's `remote`, or its thread's, carries `server` and `room_id`.
+- `server` is where the user, or the original, is from, however many
+  servers it passed through: an IRC user that a.example bridges, mirrored on
+  b.example, has `server` `ircs://irc.libera.chat:6697` on both. `via` is the
+  address of the link that wrote it on this server, present only when it is
+  not `server`, such as `wss://a.example/ws` on b.example. A copy's
+  `room_id` and `message_id` are the IDs on the server it was copied from:
+  `via` when present, else `server`.
+- A link never sends out what came from its own remote server: a record
+  whose `remote.server`, or `remote.via`, is the link's address. So two
+  servers that both bridge one network, and share a room, do not loop.
+- The server sets `remote` on a room that links share, with `links`: the
+  address of each link that has joined it, or, for a bridge, that the room
+  goes out through. A room's `remote` can have `links` alone, or `links`
+  with `server` and `room_id` for a mirror room that is also shared on.
 - The server ignores `remote` in requests, except from a link (otherwise a
   local user could claim to come from another server).
 - A remote user is an ordinary user. Its `user_id` is the user's ID on the
   remote server, `@`, and the host of `server` with its port, if any, such as
   `carol@a.example` ([Appendix A.3](../PROTOCOL.md#a3-prefixes-in-text)). The
-  server never assigns it to another user.
+  server never assigns it to another user. A remote user belongs to the link
+  that made it, which alone writes as it: the `user_id`'s host is where the
+  user is from, not which link writes for it. Another link's write for the
+  same `user_id`, such as a second path to the same network, is `denied`.
 - The part of a remote user's `user_id` before `@` holds only the
-  characters that Appendix A.3 allows in an ID. `remote.user_id` keeps the
-  user's exact ID. A server whose `user_id`s ignore case can lowercase that
-  part.
+  characters that Appendix A.3 allows in an ID, at most 256 bytes.
+  `remote.user_id` keeps the user's exact ID, which identifies the user:
+  a server derives the part before `@` from it, and when two exact IDs map to
+  the same part, such as IRC's `foo[bar` and `foo_bar`, or IDs that differ
+  only in case on a server whose `user_id`s ignore case, it tells them apart
+  with a suffix, such as `foo_bar-2`. A bridge names a user by an ID that the
+  network authenticates, such as an IRC account rather than a nick, so that
+  no one becomes another by taking their name.
 - A mirror maps a user by its `remote`. It maps by the form of `user_id`
   only a user object without `remote`, or a `user_id` of the owner's that it
   has not seen: one that ends in `@` and the mirror's own host is that user
@@ -271,25 +295,27 @@ Remote users and copies:
   [bots](bot.md#how-it-works) skip the messages of users with that role.
 - The IDs in `remote` are the remote server's. They refer to nothing on this
   server.
-- `server`, `user_id`, `room_id`, and `message_id` hold the values of the link
-  keys `server`, `user`, `room`, and `message`
+- `server` and `user_id` hold the values of the link keys `server` and
+  `user`, and `room_id` and `message_id` those of `room` and `message` with
+  `via`, when present, else `server`, as the `server` key
   ([Appendix A.4](../PROTOCOL.md#a4-links)). Clients offer a link built from
-  them, such as to the original message, only when the scheme of `server` is
-  `ws` or `wss`. Otherwise they show the host of `server`.
+  them, such as to the original message, only when the scheme of its server
+  is `ws` or `wss`. Otherwise they show the host of `server`.
 - Clients show the host of `server` with the user's name, such as
   "Carol (a.example)". Clients read the origin from `remote`, never from the
   `user_id`.
-- Clients show a room, and its threads, as shared with the `server` of each
-  link and remote user among its members, such as "Shared with b.example".
-  They show a room with `remote`, and its threads, as hosted by its `server`
-  instead, such as "Hosted by a.example".
+- Clients show a room, and its threads, as shared with the host of each of
+  its `links`, such as "Shared with b.example, irc.libera.chat". They show a
+  room whose `remote` has `server`, and its threads, as hosted by its
+  `server`, such as "Hosted by a.example".
 - `message_id` is opaque. Clients show `at`, when present, as the message's
   time. A mirror sets `at` to the original's `message_id`
   ([§2.2](../PROTOCOL.md#22-message_id)).
 
 Links:
 
-- A link is bound to one remote server, and writes only for it. How an
+- A link is bound to one remote server, and writes only for it: for its
+  users, and for the users it relays from other servers. How an
   operator makes a link is server policy. Suggested convention: an admin's
   `/remote invite <address>` in a room joins the server's link for that
   address to the room, making the link if there is none, and replies with an
@@ -343,9 +369,11 @@ Acting as remote users:
 
 - A `message`, `reactions`, `me`, `room_join`, `room_leave`, or `room_set`
   request from a link with `ext.remote.user_id` acts as the remote user with
-  that `user_id` on the link's server. The server makes the remote user if it
-  does not exist. A link's requests without `ext.remote.user_id` act as the
-  link.
+  that `user_id` on the link's server, or, with `ext.remote.server` too, on
+  that server, for a user that the link's server relays from it. The server
+  makes the remote user if it does not exist, with `via` the link's address
+  for a relayed one. A link's requests without `ext.remote.user_id` act as
+  the link.
 - `reactions`, `room_join`, and `room_leave` take `ext` for this, as `me`,
   `message`, and `room_set` do ([§4.13](../PROTOCOL.md#413-ext)).
 - These requests follow the rules for that user. For example, only the remote
@@ -370,7 +398,9 @@ Acting as remote users:
   says, or the server refuses it. The server joins the link to a thread that a
   remote user creates before the result, so that the thread's records reach
   the link from its first one.
-- The server sets `server` in `remote` to the link's server.
+- The server sets `server` in `remote` to the link's server, and to the
+  user's own server for a user relayed from another (`via` then names the
+  link).
 - The result of a `me` request from a link carries the remote user as `you`.
 - Threads that remote users create count toward the server's limits on
   threads. Suggested convention: a limit for each link, below the server's
