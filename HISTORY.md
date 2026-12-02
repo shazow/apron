@@ -83,7 +83,7 @@ PROTOCOL.md's front matter (`version`, `updated`) matches it.
   - `webpush.key` → `webpush.vapid_key`
   - `push_register` `wake` → `triggers`
   - `push_register` `keys` → `subscription_keys` (Web Push)
-  - a `wake` that selects nothing, which woke for nothing → `invalid_params`
+  - `triggers` that select options which never trigger → `invalid_params`
 - **`relay` and `badge` retire:** A v11 server refuses `relay`, so native apps that registered it get no pushes until they register `webpush` instead. Clients no longer get pushes that only update `unread`, since `badge` is gone and every Web Push payload carries `message`. [§4.9.3](PROTOCOL.md#493-web-push) ([#143](https://github.com/shazow/apron/pull/143))
 
 ### New
