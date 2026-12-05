@@ -39,8 +39,8 @@ function availability() {
 
 function readHistory(params) {
   const limit = Math.min(params.limit ?? 50, 200);
-  check(Number.isInteger(limit) && limit > 0, "Invalid limit");
-  check(["after", "before"].every(key => /^\d+$/.test(params[key] ?? "0")), "Invalid bounds");
+  check(Number.isInteger(limit) && limit > 0, "limit must be a positive integer");
+  check(["after", "before"].every(key => /^\d+$/.test(params[key] ?? "0")), "after and before must be decimal strings");
   const after = Number(params.after ?? 0);
   const before = Number(params.before ?? lastLogId);
   const matches = log.filter(record => {
@@ -62,13 +62,13 @@ function readHistory(params) {
 }
 
 function createMessage(you, params) {
-  check(params.body && typeof params.body === "object", "Missing body");
-  check(!params.deleted, "Cannot create a deleted message");
-  check(params.body.text || params.body.embeds?.length, "Empty message");
+  check(params.body && typeof params.body === "object", "New message needs a body");
+  check(!params.deleted, "New message cannot be deleted");
+  check(params.body.text || params.body.embeds?.length, "Message needs text or embeds");
   const replyTo = params.reply_to?.message_id;
   // The new ID is minted below, so a known target can never be the message itself.
   if ("reply_to" in params) {
-    check(typeof replyTo === "string" && log.some(record => record.message_id === replyTo), "Unknown reply target");
+    check(typeof replyTo === "string" && log.some(record => record.message_id === replyTo), "reply_to refers to a message that is unknown or no longer kept");
   }
 
   const id = nextLogId();
