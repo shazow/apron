@@ -62,13 +62,15 @@ function readHistory(params) {
 }
 
 function createMessage(you, params) {
-  check(params.body && typeof params.body === "object", "New message needs a body");
+  check(params.body !== undefined, "New message needs a body");
+  check(params.body && typeof params.body === "object" && !Array.isArray(params.body), "body must be an object");
   check(!params.deleted, "New message cannot be deleted");
-  check(params.body.text || params.body.embeds?.length, "Message needs text or embeds");
+  check(params.body.text || params.body.embeds?.length, "New message needs text or embeds");
   const replyTo = params.reply_to?.message_id;
   // The new ID is minted below, so a known target can never be the message itself.
   if ("reply_to" in params) {
-    check(typeof replyTo === "string" && log.some(record => record.message_id === replyTo), "reply_to refers to a message that is unknown or no longer kept");
+    check(typeof replyTo === "string" && replyTo !== "", "reply_to.message_id must be a non-empty string");
+    check(log.some(record => record.message_id === replyTo), "reply_to refers to a message that is unknown or no longer kept");
   }
 
   const id = nextLogId();

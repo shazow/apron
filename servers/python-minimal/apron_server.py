@@ -76,14 +76,16 @@ class ApronServer:
         return result
 
     def create_message(self, you, p):
-        require(isinstance(p.get("body"), dict), "New message needs a body")
+        require("body" in p, "New message needs a body")
+        require(isinstance(p["body"], dict), "body must be an object")
         require(not p.get("deleted"), "New message cannot be deleted")
-        require(p["body"].get("text") or p["body"].get("embeds"), "Message needs text or embeds")
+        require(p["body"].get("text") or p["body"].get("embeds"), "New message needs text or embeds")
         reply_to = p.get("reply_to")
         # The new ID is minted below, so a known target can never be the message itself.
         if "reply_to" in p:
             target = reply_to.get("message_id") if isinstance(reply_to, dict) else None
-            require(isinstance(target, str) and any(r.get("message_id") == target for r in self.log),
+            require(isinstance(target, str) and target != "", "reply_to.message_id must be a non-empty string")
+            require(any(r.get("message_id") == target for r in self.log),
                     "reply_to refers to a message that is unknown or no longer kept")
         message_id = self.next_id()
         message = {"message_id": message_id, "log_id": message_id, "room_id": "general",
