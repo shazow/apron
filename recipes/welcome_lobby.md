@@ -13,7 +13,10 @@ handle.
    "Public Lobby". Members join it like any other public room
    ([§4.2.2](../PROTOCOL.md#422-membership)). Admins and moderators join it to
    see introductions. Only they edit its record, because its description
-   speaks for the server (step 3).
+   speaks for the server (step 3). The server refuses to move a thread into or
+   out of the lobby ([§4.2.4](../PROTOCOL.md#424-creating-and-editing)). Such a
+   move would show restricted users another room's history, or keep them in a
+   thread that they cannot see.
 2. **Newcomers see only the lobby and its threads.** Guests and waiting
    accounts (step 4) are the **restricted users**:
    - Every other room answers as a room that does not exist

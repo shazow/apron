@@ -196,6 +196,7 @@ record, at least one message currently homed in it, or member state, sorted by
 | `17-memberships.json` | memberships by the replay rule from live, raw and compacted history; a complete `members` list as of its room's head, before or after newer memberships; leaves kept through compaction |
 | `18-user-id-forms.json` | user IDs as email addresses (plus-tagged too) and in federated forms with `@` and `:`, as keys of messages, mentions, reactions, member lists, and memberships; string order puts `+` and `:` before `@` |
 | `19-live-text.json` | a finished `terminal` snapshot carries `output`, kept exactly with its control functions; a finished `append` snapshot has the text in `body.text` and no embed; live and history converge |
+| `20-thread-moves.json` | a thread's room record with a new `parent_room_id` moves it; the move record from the thread's history or either parent's history installs alike; an older record cannot pull the thread back |
 
 The TypeScript adapter is
 [`src/lib/protocol/wire-replay.test.ts`](https://github.com/apron-chat/apron-web/blob/main/src/lib/protocol/wire-replay.test.ts)
@@ -286,7 +287,7 @@ operation is invoked.
 | `mute` | `status` | `{mute}` as given |
 | (`idle`, capability `status`) | `status` | `{idle}`: the latest `idle` step's seconds plus the whole seconds since that step, or `false`. Sent at once on a connection that starts unattended, after its `auth` |
 | `createRoom` | `room_set` | `{parent_room_id?, title?, description?}`: only the keys given; no `room_id`, no `ext` |
-| `updateRoom` | `room_set` | `{room_id, title?, description?}`: only the keys of the patch, with `""` for a cleared one; never `parent_room_id` |
+| `updateRoom` | `room_set` | `{room_id, title?, description?}`: only the keys of the patch, with `""` for a cleared one; `parent_room_id` only to move a thread |
 | `joinRoom` / `leaveRoom` | `room_join` / `room_leave` | `{room_id: room}` |
 | `listRooms` | `room_list` | `{filter: "not_joined", members: true}`, or `{parent_room_id, filter: "not_joined"}` |
 | (recovery) | `history` | `{room_id, after, before}`, or `{room_id, after}` for a resume sent behind `auth` (see below), plus an optional positive `limit` |

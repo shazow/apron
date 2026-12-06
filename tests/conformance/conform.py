@@ -1678,6 +1678,24 @@ async def _(run):
     must(all(r.get("room_id") != room_id for r in listing.get("not_joined", [])), "a non-member sees it")
 
 
+@check("rooms.set.move", "4.2.4", "a save with a new parent_room_id moves the thread, or is refused", needs="rooms")
+async def _(run):
+    target = run.learned(run.new_room, "no room was created", "rooms.set.create")
+    a = await run.joined()
+    _, reply = await a.request("room_set", {"parent_room_id": run.room, "title": "Conformance move"})
+    await unless_policy(reply, "a new thread")
+    must("result" in reply, f"creating a thread got {describe(reply)}")
+    thread = reply["result"]["room_id"]
+    start = len(a.frames)
+    i, reply = await a.request("room_set", {"room_id": thread, "parent_room_id": target})
+    await unless_policy(reply, "a thread move")
+    must(reply.get("result", {}).get("room_id") == thread, f"moving got {describe(reply)}")
+    j, update = await a.wait(room_update("updated", thread), start)
+    must(update and j < i, "no room_update updated before the result")
+    parent = records(update, "updated", thread)[0].get("parent_room_id")
+    must(parent == target, f"the server answered the move, but parent_room_id is {parent!r}, not {target!r}")
+
+
 @check("reactions.shape.broadcast", "4.7", "reactions are logged and broadcast before the result", needs="reactions")
 async def _(run):
     a, b = await run.joined(), await run.joined()
