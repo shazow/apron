@@ -9,9 +9,10 @@ ordinary server, and need no changes.
 
 The host trusts the mirror to say which of the mirror's users wrote each
 request. The mirror trusts the host with the room: its records, their order,
-and its moderation. The mirror writes as its own users only what they sent
-([attribution](#attribution)). The two roles also fit a bridge to a network
-that does not speak Apron, such as the [Slack bridge](slack_bridge.md).
+and its moderation. The mirror writes as its own users only what they sent,
+and the owner's deletes ([attribution](#attribution)). The two roles also
+fit a bridge to a network that does not speak Apron, such as the
+[Slack bridge](slack_bridge.md).
 
 ## How it works
 
@@ -73,8 +74,8 @@ The **mirror** shows a shared room to its own users. The mirror:
   [through the link](#act-as-through-a-link), and answers its users after the
   owner answers;
 - decides which of its users are in the mirror room;
-- writes as its own users only the records of the requests that it sent
-  ([attribution](#attribution)).
+- writes as its own users only the records of the requests that it sent, and
+  the owner's deletes ([attribution](#attribution)).
 
 Where the mirror shows the room is up to the mirror. So a bridge can take the
 mirror role: it posts each record to another network instead of a mirror
@@ -260,14 +261,17 @@ lists the request for each kind of write.
 
 ### Attribution
 
-- A record from the mirror's own user changes the mirror room only when the
-  mirror sent the request that made it, or when it changes a copy of that
-  user's message without new words, such as a moderator's delete, a restore,
-  or a move to a thread. The mirror leaves out any other, so that an owner
-  cannot write as the mirror's users.
-- A restore brings words back, and a tombstone keeps none to compare them
-  with. So an owner can restore a deleted copy with other words, unless the
-  mirror keeps the words of its users' deleted copies.
+- The mirror always applies a delete of a copy of its own user's message. It
+  is the owner's moderation.
+- Any other record from the mirror's own user changes the mirror room only
+  when the mirror sent the request that made it, such as a new message, an
+  edit, a restore, or a move. The mirror leaves out any other, so that an
+  owner cannot write as the mirror's users.
+- No other case needs its own rule. The owner lets only a message's author
+  save it, and lets moderators only delete it
+  ([acting as remote users](#acting-as-remote-users)). So a real edit,
+  restore, or move of a mirror user's message starts on the mirror, and comes
+  back as the record of a request that it sent.
 - Each request that the mirror sent lets one record through, once.
 - The mirror keeps the requests that it sent until their records arrive, also
   across a restart. Suggested convention: for a week, and at most the 64
