@@ -1058,7 +1058,7 @@ change it.
 | `room_id`        | server   | required                                                                                   |
 | `log_id`         | server   | position of this room record ([§2.1](#21-log_id))                                          |
 | `prev_log_id`    | server   | optional; this room's previous record ([§4.3.1](#431-a-rooms-log))                         |
-| `parent_room_id` | client   | optional; marks a thread; a change moves it ([§4.2.4](#424-creating-and-editing))          |
+| `parent_room_id` | client   | optional; marks a thread ([§4.2.4](#424-creating-and-editing))                             |
 | `private`        | client   | optional; visible only to members ([§4.2.4](#424-creating-and-editing))                    |
 | `title`          | client   | optional plain string; absent falls back to `room_id`                                      |
 | `description`    | client   | optional CommonMark ([§3.5.2](#352-rendering)): the room's purpose or current state        |
@@ -1278,12 +1278,11 @@ the full list:
 - `memberships`: membership records ([§4.2.2](#422-membership)), to the
   members of the room.
 - `updated`: room records that are new or changed, when the membership of the
-  user did not change. These are edits to a joined room, and new, edited,
-  or moved threads of a joined room.
+  user did not change. These are edits to a joined room, and new or edited
+  threads of a joined room.
   - The changes to the record of a thread go to the members of the parent,
     also if they did not join the thread. This does not apply to a private
     thread.
-  - The record of a move also goes to the members of the previous parent.
   - Messages in a thread do not cause `updated`. So the `latest_log_id` of a
     thread in `updated` is from its last record change.
 
@@ -1364,38 +1363,15 @@ the full list:
   missing, the client tells the user, and does not use the room.
 - Suggested convention: members of a room may edit it.
 
-A save with a different `parent_room_id` **moves** the thread into that room.
-The thread keeps its `room_id`, members, and log. The server logs the move's
-room record in the thread, in the previous parent, and in the new parent
-([§4.3.1](#431-a-rooms-log)).
+A save with a different `parent_room_id` **moves** the thread
+([§4.3.1](#431-a-rooms-log)):
 
-- The new parent MUST NOT be the thread or one of its threads.
-- Private threads do not move. Threads do not move into a private room or into
-  one of its threads.
-- A server that does not move the thread MUST reject the save. It MUST NOT
-  ignore `parent_room_id`.
-- A client that asked for a move checks `parent_room_id` in the `room_update`
-  `updated` record. If the value did not change, the client tells the user
-  that the server did not move the thread.
-
-```jsonc
-// -> move the Deploy thread from general into ops
-{"method": "room_set", "id": "s12", "params": {"room_id": "1724803312001", "parent_room_id": "ops"}}
-// <- to the thread's members, and to the members of general and ops
-{
-  "method": "room_update", "params": {
-    "updated": [
-      {
-        "room_id": "1724803312001", "log_id": "1724804100000", "prev_log_id": "1724803900000",
-        "parent_room_id": "ops", "title": "Deploy",
-        "description": "Root cause: **expired cert** on the build runner. Fix is rolling out.",
-        "latest_log_id": "1724804100000", "history_log_id": "1724803312001"
-      }
-    ]
-  }
-}
-{"id": "s12", "result": {"room_id": "1724803312001"}}
-```
+- A move MUST NOT create a cycle of parents.
+- The server MUST NOT move a thread that is private or under a private room,
+  or move a thread under a private room.
+- A server that does not move the thread MUST reject the save.
+- A client that asked for a move checks the thread's `parent_room_id` when the
+  result arrives. If the value did not change, the client tells the user.
 
 ### 4.3 `history`
 
@@ -1475,11 +1451,10 @@ class HistoryResult {           // the records, split by kind
 
 A record about a message, such as a snapshot or a reaction set, is in each room
 that the message is in just before or just after the record. Room records and
-memberships are in their own room. The room record of a thread's move is also in
-the previous parent and in the new parent ([§4.2.4](#424-creating-and-editing)).
-The earlier history of a moved message stays in the source room, and
-`prev_room_id` points there. When the server deletes a room, the records of
-that room leave the logs of other rooms too.
+memberships are in their own room. The earlier history of a moved message stays
+in the source room, and `prev_room_id` points there. A room record that moves a
+thread ([§4.2.4](#424-creating-and-editing)) is also in both parents. The room
+records of a deleted room leave every log.
 
 A record can point to the previous record for its key:
 
@@ -3319,9 +3294,9 @@ server.
   would have created a public room.
 - The destination of a move is a room that the caller can see
   ([§4.4](#44-edit)). So a move cannot post into a hidden room.
-- Private threads do not move, and threads do not move into private rooms
-  ([§4.2.4](#424-creating-and-editing)). So a move cannot show a private
-  thread to other users, or hide a thread from its members.
+- Only public threads move, and never into or out of a private room
+  ([§4.2.4](#424-creating-and-editing)). So a move does not change who can see
+  a thread.
 - Others see only the shown status of a user, and `seen` changes only when
   the shown status changes to `offline` ([§4.5.2](#452-delivery)). So the
   connections of a user with a chosen `invisible` stay hidden.
