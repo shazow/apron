@@ -650,6 +650,7 @@ class Room {
   // "rooms" capability
   parent_room_id?: string;      // marks a thread; fixed once the room is created
   private?: boolean = false;    // members only (§4.2.4)
+  description_more?: boolean = false; // `description` is truncated (§4.2.1)
   members?: User[];             // only in some frames
   member_count?: number;        // total members, when `members` is truncated
 
@@ -1053,20 +1054,21 @@ this client sees it. They are not logged. Clients always use the latest value,
 even if `log_id` did not change. A frame that omits a delivery field does not
 change it.
 
-| field            | set by   | meaning                                                                                    |
-|------------------|----------|--------------------------------------------------------------------------------------------|
-| `room_id`        | server   | required                                                                                   |
-| `log_id`         | server   | position of this room record ([§2.1](#21-log_id))                                          |
-| `prev_log_id`    | server   | optional; this room's previous record ([§4.3.1](#431-a-rooms-log))                         |
-| `parent_room_id` | client   | optional; fixed at creation; marks a thread ([§4.2.4](#424-creating-and-editing))          |
-| `private`        | client   | optional; visible only to members ([§4.2.4](#424-creating-and-editing))                    |
-| `title`          | client   | optional plain string; absent falls back to `room_id`                                      |
-| `description`    | client   | optional CommonMark ([§3.5.2](#352-rendering)): the room's purpose or current state        |
-| `ext`            | client   | optional extension data; merges by key ([§4.13](#413-ext))                                 |
-| `latest_log_id`  | delivery | greatest `log_id` in the room's log, memberships included                                  |
-| `history_log_id` | delivery | inclusive lower bound of retrievable history, or `null` if none                            |
-| `members`        | delivery | on request in `room_list`, and in `room_update` `joined` ([§4.2.1](#421-listing))          |
-| `member_count`   | delivery | optional; how many users have joined, when `members` is truncated ([§4.2.1](#421-listing)) |
+| field              | set by   | meaning                                                                                    |
+|--------------------|----------|--------------------------------------------------------------------------------------------|
+| `room_id`          | server   | required                                                                                   |
+| `log_id`           | server   | position of this room record ([§2.1](#21-log_id))                                          |
+| `prev_log_id`      | server   | optional; this room's previous record ([§4.3.1](#431-a-rooms-log))                         |
+| `parent_room_id`   | client   | optional; fixed at creation; marks a thread ([§4.2.4](#424-creating-and-editing))          |
+| `private`          | client   | optional; visible only to members ([§4.2.4](#424-creating-and-editing))                    |
+| `title`            | client   | optional plain string; absent falls back to `room_id`                                      |
+| `description`      | client   | optional CommonMark ([§3.5.2](#352-rendering)): the room's purpose or current state        |
+| `description_more` | server   | optional; only in `room_list`; `description` is truncated ([§4.2.1](#421-listing))         |
+| `ext`              | client   | optional extension data; merges by key ([§4.13](#413-ext))                                 |
+| `latest_log_id`    | delivery | greatest `log_id` in the room's log, memberships included                                  |
+| `history_log_id`   | delivery | inclusive lower bound of retrievable history, or `null` if none                            |
+| `members`          | delivery | on request in `room_list`, and in `room_update` `joined` ([§4.2.1](#421-listing))          |
+| `member_count`     | delivery | optional; how many users have joined, when `members` is truncated ([§4.2.1](#421-listing)) |
 
 A room record is complete ([§2.3](#23-records-and-replay)). A `server` or
 `client` field that it omits is cleared.
@@ -1177,6 +1179,14 @@ time.
 In a large room, a server MAY truncate `members`, for example to the most
 recently active users. It then SHOULD include `member_count`, the number of
 users who joined.
+
+A server MAY truncate a long `description` in a `room_list` result:
+
+- The server then sets `description_more: true` on that room.
+- `description` then holds the start of the whole description.
+- A result with the `room_id` filter carries the whole `description`.
+- At an equal `log_id`, clients keep a whole `description` rather than a
+  truncated one ([§2.3](#23-records-and-replay)).
 
 #### 4.2.2 Membership
 
