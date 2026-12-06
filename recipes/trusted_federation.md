@@ -265,6 +265,9 @@ lists the request for each kind of write.
   user's message without new words, such as a moderator's delete, a restore,
   or a move to a thread. The mirror leaves out any other, so that an owner
   cannot write as the mirror's users.
+- A restore brings words back, and a tombstone keeps none to compare them
+  with. So an owner can restore a deleted copy with other words, unless the
+  mirror keeps the words of its users' deleted copies.
 - Each request that the mirror sent lets one record through, once.
 - The mirror keeps the requests that it sent until their records arrive, also
   across a restart. Suggested convention: for a week, and at most the 64
