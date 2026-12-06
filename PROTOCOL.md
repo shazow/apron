@@ -245,6 +245,29 @@ connection. The server MUST execute `auth` on each connection, also when it
 repeats an `id` (a deduplicated result would sign in a connection that
 presented no credentials).
 
+### 1.3 Partial results
+
+A result can leave out part of a long value or list, such as a room's
+members. The server then marks the field, and the client asks for the rest
+when it needs it.
+
+- `<field>_more` is beside `<field>`, in the same object. It is present only
+  when the server left out part of `<field>`.
+- Its value is opaque. Clients send it back unchanged, and never build one.
+- To get more, a client repeats the request with `<field>_more` as a top-level
+  param, set to the value that it received. Each request defines the other
+  params that a continuation carries, such as the `room_id` of the room that
+  holds the field.
+- A value of `true` asks for the whole field. The result carries the whole
+  `<field>`, which replaces the partial one.
+- Any other value asks for the next part. The result carries the next part of
+  `<field>`, which clients add to the parts that they have, and a new
+  `<field>_more` if more remains.
+- Parts are not a snapshot. They MAY overlap, or miss items that changed
+  between requests.
+- A value MAY expire. An expired value is `invalid_params`, and the client
+  starts again without it.
+
 ---
 
 ## 2. Identifiers
@@ -650,8 +673,9 @@ class Room {
   // "rooms" capability
   parent_room_id?: string;      // marks a thread; fixed once the room is created
   private?: boolean = false;    // members only (§4.2.4)
-  description_more?: boolean = false; // `description` is truncated (§4.2.1)
+  description_more?: true;      // `description` is truncated (§1.3)
   members?: User[];             // only in some frames
+  members_more?: string;        // more members (§1.3)
   member_count?: number;        // total members, when `members` is truncated
 
   // "history" capability: required when advertised
@@ -1068,6 +1092,7 @@ change it.
 | `latest_log_id`    | delivery | greatest `log_id` in the room's log, memberships included                                  |
 | `history_log_id`   | delivery | inclusive lower bound of retrievable history, or `null` if none                            |
 | `members`          | delivery | on request in `room_list`, and in `room_update` `joined` ([§4.2.1](#421-listing))          |
+| `members_more`     | delivery | optional; `members` is truncated ([§4.2.1](#421-listing))                                  |
 | `member_count`     | delivery | optional; how many users have joined, when `members` is truncated ([§4.2.1](#421-listing)) |
 
 A room record is complete ([§2.3](#23-records-and-replay)). A `server` or
@@ -1091,11 +1116,19 @@ class RoomList {                // room_list params, each a filter
   members?: boolean = false;    // true: with each room's members, and users
   user_id?: string;             // with members: only this user
   latest_log_id?: string;       // only the rooms that changed after this log_id
+
+  // continuations (§1.3)
+  description_more?: true;      // with room_id: the whole description
+  members_more?: string;        // with room_id and members: the next members
+  joined_more?: string;         // the next joined rooms
+  not_joined_more?: string;     // the next rooms that the user did not join
 }
 
 class RoomListResult {
   joined?: Room[];              // the rooms that the user joined
+  joined_more?: string;         // more joined rooms (§1.3)
   not_joined?: Room[];          // the visible rooms that the user did not join
+  not_joined_more?: string;     // more rooms that the user did not join (§1.3)
   left?: {room_id: string}[];   // the rooms that the user left after latest_log_id
   users?: User[];               // the users in members
 }
@@ -1140,6 +1173,26 @@ class RoomListResult {
 {"method": "room_list", "id": "c22", "params": {"parent_room_id": "general", "filter": "not_joined"}}
 // -> one room, with its members
 {"method": "room_list", "id": "c23", "params": {"room_id": "1724803312001", "members": true}}
+
+// -> the rooms that I did not join
+{"method": "room_list", "id": "c24", "params": {"filter": "not_joined"}}
+// <- a long description is truncated, and more rooms remain
+{
+  "id": "c24", "result": {
+    "not_joined": [
+      {
+        "room_id": "handbook", "log_id": "1724700000000", "title": "Handbook",
+        "description": "# Welcome\n\nRead this before you post. Our rules", "description_more": true,
+        "latest_log_id": "1724790000000", "history_log_id": "1724700000000"
+      }
+    ],
+    "not_joined_more": "nj_2"
+  }
+}
+// -> the next rooms
+{"method": "room_list", "id": "c25", "params": {"filter": "not_joined", "not_joined_more": "nj_2"}}
+// -> the whole description of one room
+{"method": "room_list", "id": "c26", "params": {"room_id": "handbook", "description_more": true}}
 ```
 
 Filters:
@@ -1166,8 +1219,7 @@ Filters:
     `left`.
 
 A result lists the matching rooms, with the most recently active first.
-`joined` lists every match. For `not_joined`, servers MAY list only the most
-recently active rooms. Servers list a private room only to its members
+Servers list a private room only to its members
 ([§4.2.4](#424-creating-and-editing)).
 
 With `members: true`, each room in `joined` and `not_joined` carries
@@ -1176,17 +1228,21 @@ With `members: true`, each room in `joined` and `not_joined` carries
 `users`, the complete current objects of the users in `members`, each one
 time.
 
-In a large room, a server MAY truncate `members`, for example to the most
-recently active users. It then SHOULD include `member_count`, the number of
-users who joined.
+A server MAY truncate these fields, and then marks them as partial results
+([§1.3](#13-partial-results)):
 
-A server MAY truncate a long `description` in a `room_list` result:
+- `joined` and `not_joined`, with `joined_more` and `not_joined_more`. A
+  continuation repeats the filters of the request that returned it.
+- `members`, with `members_more` on that room. A continuation carries the
+  room's `room_id` and `members: true`. With `members_more`, the server
+  SHOULD include `member_count`, the number of users who joined. `users`
+  holds the users of the members in its result.
+- `description`, with `description_more: true` on that room. A continuation
+  carries the room's `room_id`. A truncated `description` holds the start of
+  the whole one.
 
-- The server then sets `description_more: true` on that room.
-- `description` then holds the start of the whole description.
-- A result with the `room_id` filter carries the whole `description`.
-- At an equal `log_id`, clients keep a whole `description` rather than a
-  truncated one ([§2.3](#23-records-and-replay)).
+At an equal `log_id`, clients keep a whole `description` rather than a
+truncated one ([§2.3](#23-records-and-replay)).
 
 #### 4.2.2 Membership
 
