@@ -221,7 +221,7 @@ lists the request for each kind of write.
 | Threads | The mirror makes a thread of the mirror room for each thread that the link has joined, and writes its records there. Each later record of the owner's thread sets the mirror thread's `title` and `description`. Only the mirror room keeps its own. The mirror takes a new thread's first members from the thread's record in a `room_update` `joined`, which carries `members`. It does so also when an earlier `updated` record already made the mirror thread, because the creator joined before the link did. For the threads that exist at `/remote connect`, it takes them from the member list ([§4.2.1](../PROTOCOL.md#421-listing)). A mirror user's new thread, or save of a thread's `title`, is a `room_set` request through the link, without `private`. Threads of threads are mirrored like threads; a mirror without them leaves them out. |
 | System notices | Never copied. `~server` and `~room` speak for one server ([Appendix A.1](../PROTOCOL.md#a1-system-identities-and-scoped-notices)). |
 | Custom emoji | Keys in reactions and text belong to the owner's catalog ([`ext:emoji`](../extensions/ext_emoji.md)). The owner can refuse a key that it does not have, which the mirror user sees as an error. |
-| Uploads, avatars, emoji images, and live text | The mirror copies them with a new `upload` embed ([§4.8.4](../PROTOCOL.md#484-embedupload)), or writes a link to the original. For now, the mirror refuses its users' messages with uploads: an upload is written after the message's result, so the mirror cannot send a link to it with the message. Clients load `og` media and live text only from the server's own origins ([§4.8.1](../PROTOCOL.md#481-opengraph-metadata-og), [`ext:media`](../extensions/ext_media.md)). Live text can wait until it ends, when the snapshot holds it in `body.text` or `output`. |
+| Embeds, uploads, avatars, emoji images, and live text | The mirror carries each embed of the owner's message as an embed of the copy, never as text. It keeps `kind`, `title`, `url`, the kind's own fields, and the text of `og`, and drops `og` media: clients load `og` media and live text only from their server's own origins ([§4.8.1](../PROTOCOL.md#481-opengraph-metadata-og), [`ext:media`](../extensions/ext_media.md)). So an `upload` shows as a file card that links to the owner's file ([§4.8.4](../PROTOCOL.md#484-embedupload)): the one `url` of an upload that is not the mirror's own. A mirror can host or proxy the media instead. The mirror maps the owner's `embed_id`s to its own, so that a save keeps and removes the same embeds ([§4.8.2](../PROTOCOL.md#482-embed-identity)). Live text waits until it ends, when the snapshot holds it in `body.text` or `output`. For now, the mirror refuses its users' messages with uploads: an upload is written after the message's result, so the mirror cannot send a link to it with the message. |
 
 ## Moderation
 
@@ -609,9 +609,14 @@ matterbridge, do translate text, as the
 - Only the users in `mentions` are mentioned
   ([§3.5.5](../PROTOCOL.md#355-mentions)). A token that refers to no user in
   `mentions` renders as written.
-- A bridge inside a server writes the text of its network's users in the same
-  way, with the network as the origin: `@x` for a user of the network, and
-  `@y@h` for anyone else.
+- A bridge inside a server writes its network's users' text in the same way,
+  with the network as their origin: `@x` for a user of the network, and
+  `@y@h` for anyone else, this server's users included. A network user who
+  has claimed a local account posts as that account, so the bridge writes
+  this server's IDs for them. The bridge sets `mentions` to match, when it
+  knows who is mentioned.
+- A bridge reads an Apron message for its network as clients do: relative to
+  the author's origin, and against `mentions`.
 
 For example, Bob of b.example mentions Carol of a.example and Dave of
 b.example in a room that a.example owns, and c.example mirrors too:
