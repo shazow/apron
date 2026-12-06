@@ -9,7 +9,7 @@ permissions from them.
 // a guest who only reads
 "you": {"user_id": "guest_1234", "name": "Guest", "ext": {"permissions": {"write": false}}}
 // an admin
-"you": {"user_id": "ada", "name": "Ada", "roles": ["admin"], "ext": {"permissions": {"add_members": true, "move_any": true}}}
+"you": {"user_id": "ada", "name": "Ada", "roles": ["admin"], "ext": {"permissions": {"add_members": true, "move_any": true, "move_rooms": true}}}
 ```
 
 ```ts
@@ -17,6 +17,7 @@ class Permissions {               // you.ext.permissions
   write?: boolean = true;         // may send the requests of the write row of ext:limits
   add_members?: boolean = false;  // may send room_join with a user_id, in any room
   move_any?: boolean = false;     // may move other users' messages
+  move_rooms?: boolean = false;   // may move threads into other rooms
 }
 ```
 
@@ -31,4 +32,7 @@ class Permissions {               // you.ext.permissions
   ([§4.2.4](../PROTOCOL.md#424-creating-and-editing)).
 - `move_any` refers to moves ([§4.4](../PROTOCOL.md#44-edit)). When it is
   `false`, clients offer to move only the user's own messages.
+- `move_rooms` refers to thread moves
+  ([§4.2.4](../PROTOCOL.md#424-creating-and-editing)). When it is `false`,
+  clients do not offer to move threads.
 - The server ignores `ext.permissions` in a `me` request.

@@ -2,7 +2,7 @@
   "format": 4,
   "kind": "session",
   "name": "Room and thread creation and updates",
-  "description": "createRoom sends room_set with only the fields it sets (a thread adds parent_room_id and a description); updateRoom sends room_set with only the fields that change, an empty string for a cleared one, and never parent_room_id. Created rooms arrive as room_update joined, edits as updated, and both replace the record in full; a top-level room is created, posted in, then given a description, and a room in left leaves the visible set. The server has no capability ext (ext-merge.json and ext-without-capability.json cover ext in room_set).",
+  "description": "createRoom sends room_set with only the fields it sets (a thread adds parent_room_id and a description); updateRoom sends room_set with only the fields that change, an empty string for a cleared one, and no parent_room_id when the thread does not move. Created rooms arrive as room_update joined, edits as updated, and both replace the record in full; a top-level room is created, posted in, then given a description, and a room in left leaves the visible set. The server has no capability ext (ext-merge.json and ext-without-capability.json cover ext in room_set).",
   "references": [
     "PROTOCOL.md#35-messages",
     "PROTOCOL.md#42-rooms",
