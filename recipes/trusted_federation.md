@@ -7,73 +7,155 @@ other. One server hosts the room, and the other mirrors it: it shows the room
 to its own users, and passes their writes to the host. Clients see an
 ordinary server, and need no changes.
 
+The host trusts the mirror to say which of the mirror's users wrote each
+request. The mirror trusts the host with the room: its records, their order,
+and its moderation. The mirror writes as its own users only what they sent
+([attribution](#attribution)). The two roles also fit a bridge to a network
+that does not speak Apron, such as the [Slack bridge](slack_bridge.md).
+
 ## How it works
 
-The **owner** is the server that hosts the room. The **mirror** is the server
-that shows it to its own users. The owner gives the mirror a **link**: an
-account that reads the room, and writes as the mirror's users
-([`ext:remote`](#draft-extension-extremote)).
+Two servers share a room. The [owner](#the-owner-role), A, hosts it. The
+[mirror](#the-mirror-role), B, shows it to B's users. A gives B a
+[link](#the-link): an account on A that reads the room, and writes as B's
+users.
 
-1. An admin of the owner A runs `/remote invite wss://b.example/ws` in A's
-   room, public or private. A joins its link for B to the room, and makes the
-   link first if it has none. A replies with an **invite**: a link
-   ([Appendix A.4](../PROTOCOL.md#a4-links)) that carries the room and the
-   link's `token`.
-2. An admin of the mirror B runs `/remote connect` with that invite. B signs
-   in with the invite's `token`, and checks that the link is bound to B's own
-   address (`you.ext.remote.server`). B reads A's room record
-   ([§4.2.1](../PROTOCOL.md#421-listing)), and makes a **mirror room** for it,
-   with A's title and description, and a mirror thread for each thread of the
-   room that the link has joined. The mirror room is private exactly when A's
-   room is, so that its lock tells the truth. B's admin adds B's users to it
-   as to any room, and is a member too.
-3. B signs in to A as the link
-   ([§3.2.1](../PROTOCOL.md#321-bearer-tokens)), and reads A's room: with
-   `history` from where it stopped, and then live
-   ([§4.3.5](../PROTOCOL.md#435-replay-and-recovery)). B writes each record
-   into the mirror room, inside B. Carol's message on A becomes a message in
-   B's mirror room from `carol@a.example`.
-4. When a user of B writes in the mirror room, B sends the request to A
-   through the link, with `ext.remote.user_id`. A writes it as a remote user,
-   such as `bob@b.example`. The record then reaches B like any other record
-   of the room, and B answers its user.
-5. B can stay connected, or close the connection when the room is quiet. A
-   wakes it with a webhook call when the room changes
-   ([§4.9.4](../PROTOCOL.md#494-webhook)).
-6. A is the authority for the room: its order, its threads, and its
-   moderation. B decides which of its users are in the mirror room.
+1. The admins of both servers [set up](#setting-up) the room's share:
+   `/remote invite` on A, and `/remote connect` on B. B makes a mirror room
+   for A's room.
+2. B signs in to A as the link, and [reads A's room](#reading-the-room). B
+   writes each record into the mirror room, as a copy. Carol's message on A
+   becomes a message in B's mirror room from `carol@a.example`, a
+   [remote user](#remote-users).
+3. When a user of B writes in the mirror room, B sends the request to A
+   [through the link](#act-as-through-a-link), with `ext.remote.user_id`. A
+   writes it as a remote user, such as `bob@b.example`. The record then
+   reaches B like any other record of the room, and B answers its user.
+4. B can stay connected, or close the connection when the room is quiet. A
+   [wakes](#wake-ups) it with a webhook call when the room changes.
+5. A is the authority for the room: its order, its threads, and its
+   [moderation](#moderation). B decides which of its users are in the mirror
+   room.
 
 Records flow one way, from the owner to the mirror. Requests flow the other
 way, from the mirror to the owner. So the two servers never disagree about
 the room, and a delete or an edit on the owner reaches every mirror.
 
-To share another room, the admins run the same two commands for that room.
-The owner keeps one link for each mirror server, and one connection carries
-every room that the two servers share. A room can have several mirrors on
-different servers. Each mirror shows the other mirrors' users as remote
-users, with the server in their `ext.remote`.
+## Roles
 
-## Mapping
+### The owner role
 
-| Thing | How the mirror handles it |
-|---|---|
-| Messages | The mirror writes a copy with its own `message_id` and `log_id`. The copy's `ext.remote` carries the owner's `room_id` and `message_id`. A tombstone drops `ext` ([§4.4](../PROTOCOL.md#44-edit)), so the mirror also keeps this mapping in its own storage, as it does for users. A mirror user's message is a `message` request through the link. The mirror writes the copy when the owner's record arrives, and answers its user with the copy's `message_id`. |
-| Users | The mirror maps a user by its `ext.remote`. A user whose `ext.remote.server` is this mirror, with no `via`, is the mirror's own user, `ext.remote.user_id`. The owner's users, and other mirrors' users, are written as remote users ([Appendix A.3](../PROTOCOL.md#a3-prefixes-in-text)). The mirror maps by the form of `user_id` only a user object without `ext.remote`, or a `user_id` of the owner's that it has not seen: one that ends in `@` and the mirror's own host is that user of the mirror, one with another `@` stays as it is in text and `mentions`, and is not written, because the mirror does not know that server's address (the owner sets `ext.remote` on every relayed user's object, so this happens only for IDs in text), and any other gets `@` and the owner's host. It never adds a host to an ID that already has an `@`. The mirror keeps each user's ID on the owner, to map requests back. A record from the mirror's own user changes the mirror room only when the mirror sent the request that made it, or when it changes a copy of that user's message, such as a moderator's delete. The mirror leaves out any other, so that an owner cannot write as the mirror's users. It keeps the requests that it sent until their records arrive, also across a restart. |
-| Replies, mentions, and text | The mirror maps `reply_to.message_id` and the IDs in `mentions` both ways, through the copies' `ext.remote` and the users' IDs on the owner. It rewrites each `@id` in `body.text` whose ID is in `mentions`, outside the code spans and fenced blocks of Markdown text ([Appendix A.3](../PROTOCOL.md#a3-prefixes-in-text)). A mirror user that has no ID on the owner yet is mentioned as its remote user ID, `<user_id>@<mirror host>`. Mentions of users who are not members, or not known, stay as sent. A link without `server` in the text refers to the owner, so the mirror adds the owner's `server` to it, outside code spans and fenced blocks as for `@id` ([Appendix A.4](../PROTOCOL.md#a4-links)). |
-| Edits, moves, and deletes | A new snapshot from the owner is a new snapshot of the copy. A mirror user's save is a `message` request through the link ([§4.4](../PROTOCOL.md#44-edit)). A move out of the shared rooms deletes the copy. |
-| Reactions | The owner's reactions record replaces the sets of the users that it carries ([§4.7](../PROTOCOL.md#47-reactions)). A mirror that refuses keys it does not know, such as custom emoji, leaves out only those keys. A mirror user's reaction is a `reactions` request through the link. |
-| Memberships | The mirror copies the owner's membership records. When a user of the mirror joins or leaves the mirror room, the mirror sends a `room_join` or `room_leave` through the link. When it makes the mirror room, the mirror joins the owner's members to it as remote users, from the owner's member list ([§4.2.1](../PROTOCOL.md#421-listing)). It then copies each membership record from `history`, also after a close, except those of links and of its own users' remote users. So an owner's removal of a mirror user is not copied: the user stays in the mirror room, and its next write gets `removed`. A member list that the owner cut short only adds members: the mirror cannot tell who left from it. So both servers list the same people, admins included, apart from links and such removals, and show the same joins and leaves. A mirror with limits on accounts or private rooms can seed fewer members, such as those who wrote recently. |
-| Profiles | The mirror updates its remote users from the owner's records and `user` notifications ([§3.3.3](../PROTOCOL.md#333-changes)). It sends a `me` request with the user's `name` through the link for its own users: when it first sends for a user, and after each change, on the next connection if it is closed. Avatars are not sent. The result's `you` gives the user's ID on the owner. `roles` stay each server's own. |
-| Rooms | The mirror room's `title` and `description` start as the owner's, and are then the mirror's own. Its `private` is set when the mirror makes it. When the owner's room later becomes private, a public mirror room stops mirroring. When it becomes public, a private mirror room stays private. |
-| Threads | The mirror makes a thread of the mirror room for each thread that the link has joined, and writes its records there. Each later record of the owner's thread sets the mirror thread's `title` and `description`. Only the mirror room keeps its own. The mirror takes a new thread's first members from the thread's record in a `room_update` `joined`, which carries `members`. It does so also when an earlier `updated` record already made the mirror thread, because the creator joined before the link did. For the threads that exist at `/remote connect`, it takes them from the member list ([§4.2.1](../PROTOCOL.md#421-listing)). A mirror user's new thread, or save of a thread's `title`, is a `room_set` request through the link, without `private`. Threads of threads are mirrored like threads; a mirror without them leaves them out. |
-| System notices | Never copied. `~server` and `~room` speak for one server ([Appendix A.1](../PROTOCOL.md#a1-system-identities-and-scoped-notices)). |
-| Custom emoji | Keys in reactions and text belong to the owner's catalog ([`ext:emoji`](../extensions/ext_emoji.md)). The owner can refuse a key that it does not have, which the mirror user sees as an error. |
-| Uploads, avatars, emoji images, and live text | The mirror copies them with a new `upload` embed ([§4.8.4](../PROTOCOL.md#484-embedupload)), or writes a link to the original. For now, the mirror refuses its users' messages with uploads: an upload is written after the message's result, so the mirror cannot send a link to it with the message. Clients load `og` media and live text only from the server's own origins ([§4.8.1](../PROTOCOL.md#481-opengraph-metadata-og), [`ext:media`](../extensions/ext_media.md)). Live text can wait until it ends, when the snapshot holds it in `body.text` or `output`. |
+The **owner** hosts a shared room. The owner:
 
-## Running it
+- keeps the room's log, and decides its order, its threads, and its
+  moderation;
+- gives each mirror server one [link](#the-link), and joins the link to each
+  room that it shares with that server;
+- sends the link every record of those rooms, the mirror's users' records
+  included, as to any member;
+- writes the link's act-as requests as the mirror's users' remote users
+  ([acting as remote users](#acting-as-remote-users));
+- wakes a link that sleeps ([link webhooks](#link-webhooks)).
 
-Reading:
+The owner follows the server rules of
+[`ext:remote`](#draft-extension-extremote). Where its records come from is up
+to the owner. So a bridge can take the owner role: an Apron server whose
+rooms' records come from another network.
 
+### The mirror role
+
+The **mirror** shows a shared room to its own users. The mirror:
+
+- signs in to the owner as its link, and [reads the room](#reading-the-room);
+- writes each record of the room into its **mirror room**, as a **copy**, with
+  the IDs mapped to its own ([Mapping](#mapping));
+- sends its users' writes to the owner
+  [through the link](#act-as-through-a-link), and answers its users after the
+  owner answers;
+- decides which of its users are in the mirror room;
+- writes as its own users only the records of the requests that it sent
+  ([attribution](#attribution)).
+
+Where the mirror shows the room is up to the mirror. So a bridge can take the
+mirror role: it posts each record to another network instead of a mirror
+room, and sends that network's writes through the link.
+
+### The link
+
+- A **link** writes on one server as the users of one other server, the
+  remote server ([links](#links)).
+- In trusted federation, the link is an account on the owner, a **link
+  account**, which the owner binds to the mirror's address. The mirror signs
+  in as it with the link's `token`
+  ([§3.2.1](../PROTOCOL.md#321-bearer-tokens)).
+- A bridge inside a server is a link without an account. The rules for a
+  link's token, invites, and webhook do not apply to it.
+- The owner keeps one link for each mirror server. One connection of the link
+  carries every room that the two servers share.
+
+### Remote users
+
+- A **remote user** is a user of another server, as it appears on this
+  server: an ordinary user whose `user_id` ends in `@` and its server's host,
+  such as `bob@b.example`
+  ([remote user identity](#remote-user-identity)).
+- Each server shows the other's users as remote users. The owner writes the
+  mirror's users as remote users, and the mirror writes the owner's users as
+  remote users.
+- A room can have mirrors on several servers. Each mirror shows the other
+  mirrors' users as remote users too. The owner **relays** them: their
+  `ext.remote` gives the server they are from, with `via` the owner.
+- Remote users, copies, and mirror rooms carry `ext.remote`, which says where
+  they come from ([the `remote` object](#the-remote-object)):
+  - a remote user: its `server`, and its `user_id` there;
+  - a copy: the original's `room_id`, `message_id`, and time, `at`;
+  - a mirror room or thread: the owner's `server` and `room_id`;
+  - a room that links share: their addresses, in `links`;
+  - anything that a link relays from another server: `via`, the address of
+    that link.
+- A mirror's users need no accounts on the owner. People who also want one
+  can sign in there with their own server as an OpenID Connect provider
+  ([§4.12](../PROTOCOL.md#412-external-sign-in), with
+  [`ext:oauth`](../extensions/ext_oauth.md#identity-provider-optional)).
+  Such an account is a local user, separate from the remote user of the same
+  person.
+
+## Setting up
+
+1. An admin of the owner A runs `/remote invite wss://b.example/ws` in A's
+   room, public or private. A joins its link for B to the room, and makes the
+   link first if it has none. A replies with an **invite**: an Apron link
+   ([Appendix A.4](../PROTOCOL.md#a4-links)) that carries the room and the
+   link's `token` ([links](#links)).
+2. An admin of the mirror B runs `/remote connect` with that invite. B signs
+   in with the invite's `token`, and checks that the link is bound to B's own
+   address (`you.ext.remote.server`).
+3. B reads A's room record ([§4.2.1](../PROTOCOL.md#421-listing)), and makes a
+   mirror room for it, with A's title and description. B also makes a mirror
+   thread for each thread of the room that the link has joined. The mirror
+   room is private exactly when A's room is, so that its lock tells the truth.
+4. B joins A's members to the mirror room as remote users
+   ([Memberships](#mapping)). B's admin adds B's users to it as to any room,
+   and is a member too.
+
+After that:
+
+- To share another room, the admins run the same two commands for that room.
+- To stop sharing a room, the owner's admin removes the link from the room,
+  or the mirror's admin runs `/remote unshare` in the mirror room, which makes
+  the link leave the room. The mirror room then stays, with its copies, and
+  takes no more writes.
+- Policies that refuse automated clients, such as other Cloudflare Workers,
+  or that remove idle accounts or quiet or empty rooms, need to leave links,
+  their webhooks, remote users, shared rooms, and mirror rooms and their
+  threads alone.
+
+## Reading the room
+
+- The mirror reads the owner's records only from the link's connection, so
+  it never copies its own copies.
+- The mirror reads with `history` from where it stopped, and then live
+  ([§4.3.5](../PROTOCOL.md#435-replay-and-recovery)).
 - The mirror keeps its place in the owner's log, and reads from there after a
   close, a crash, or an outage: `history` without `room_id`, with `after` one
   past its place. So one place covers every shared room.
@@ -85,10 +167,6 @@ Reading:
 - When the owner's effective lower bound of history passes the mirror's
   place ([§4.3.3](../PROTOCOL.md#433-availability-and-retention)), the mirror
   reads from that bound. The records in between are lost.
-- The mirror applies the records of a `history` page in `log_id` order across
-  its arrays, so that a thread exists before its messages, and a message
-  before its reactions. It applies room records whatever their `log_id`,
-  because a thread's record in a `room_update` keeps its creation `log_id`.
 - `history` without `room_id` leaves out the rooms that the link has left,
   so it never shows the link's own removal. On each connection, the mirror
   lists the link's joined rooms (`room_list`), and stops the mirror rooms
@@ -97,37 +175,19 @@ Reading:
   link's own leave, or when an error carries `not_joined`. When the room in
   question is a thread, the mirror stops only that mirror thread, and its
   threads.
-- A mirror that stays connected receives the room live. A mirror that sleeps
-  between requests, such as a Cloudflare Durable Object, registers a webhook
-  for the link, closes its connection, and reads again when a call arrives.
-  It also reads after its own users' requests, and now and then, in case a
-  call was lost.
-- The mirror reads the owner's records only from the link's connection, so
-  it never copies its own copies.
-- The mirror keeps which copy is which original apart from the copies, so
-  that it finds them after a delete. When its own history retention
-  discards a copy ([§4.3.3](../PROTOCOL.md#433-availability-and-retention)),
-  it forgets that copy too.
+- A copy sends pushes like any message ([§4.9](../PROTOCOL.md#49-push)). After
+  a long outage, the mirror can leave old messages out of pushes.
 
-Writing:
+## Act-as through a link
 
-- The mirror sends each of its users' requests with a request `id` made from
-  the user and the user's own request `id`, such as `<user_id>:<id>`. So the
-  `id`s of different users never collide, whether the owner deduplicates by
-  the link or by the remote user
-  ([§1.2](../PROTOCOL.md#12-retries-and-deduplication)). A request sent again
-  after a close is then a duplicate. The mirror keeps each `id` within 128
-  bytes: when `<user_id>:<id>` is longer, it sends a hash of it, which a
-  resend repeats.
-- The owner sends the record of a request before its result
-  ([§1](../PROTOCOL.md#1-transport--framing)). So when the result arrives,
-  the mirror has received the record. A mirror that handles notifications
-  apart from results first finishes every notification that arrived before
-  the result, then answers its user. A `reactions` result carries no ID, so
-  only this order ties it to its record.
-- The mirror sends its users' joins and leaves in the background. One that
-  the owner did not answer, such as when the connection closed, is sent
-  again on the next connection.
+The mirror sends each write of its users to the owner as a request of the
+link with `ext.remote.user_id`: an **act-as request**. The owner writes it as
+that user's remote user
+([acting as remote users](#acting-as-remote-users)). [Mapping](#mapping)
+lists the request for each kind of write.
+
+- The mirror gives each act-as request an `id` made from its user's request
+  ([deduplication](#deduplication)).
 - When the owner refuses a request, the mirror answers its user with the
   owner's error: its `code`, `message`, and `data`. When the owner cannot be
   reached, the mirror answers with an error, such as `retry_after`.
@@ -136,12 +196,109 @@ Writing:
   It reads until the copy is written, for a limited time. (An error would
   make the user send the message again.) If the time runs out, it answers
   `retry_after`, which is safe: the user's resend has the same request `id`,
-  so the owner treats it as a duplicate. An owner that forgets request
-  `id`s when it restarts can post a resend twice, so it keeps a link's
-  `id`s across restarts where it can.
+  so the owner treats it as a duplicate ([deduplication](#deduplication)).
 - For a new thread, the owner's `room_update` with the thread's record comes
   before the result. The mirror makes its mirror thread from it, and answers
   its user with that thread's `room_id`, waiting for it as for a copy.
+- The mirror sends its users' joins and leaves in the background. One that
+  the owner did not answer, such as when the connection closed, is sent
+  again on the next connection.
+
+## Mapping
+
+| Thing | How the mirror handles it |
+|---|---|
+| Messages | The mirror writes a copy with its own `message_id` and `log_id`. The copy's `ext.remote` carries the owner's `room_id` and `message_id`. A tombstone drops `ext` ([§4.4](../PROTOCOL.md#44-edit)), so the mirror also keeps this mapping in its own storage, as it does for users ([retention](#retention)). A mirror user's message is a `message` request through the link. The mirror writes the copy when the owner's record arrives, and answers its user with the copy's `message_id`. |
+| Users | The mirror maps a user by its `ext.remote`. A user whose `ext.remote.server` is this mirror, with no `via`, is the mirror's own user, `ext.remote.user_id`. One with `via` is not written ([remote user identity](#remote-user-identity)). The owner's users, and other mirrors' users, are written as remote users ([Appendix A.3](../PROTOCOL.md#a3-prefixes-in-text)). The mirror maps by the form of `user_id` only a user object without `ext.remote`, or a `user_id` of the owner's that it has not seen: one that ends in `@` and the mirror's own host is that user of the mirror, one with another `@` stays as it is in text and `mentions`, and is not written, because the mirror does not know that server's address (the owner sets `ext.remote` on every relayed user's object, so this happens only for IDs in text), and any other gets `@` and the owner's host. It never adds a host to an ID that already has an `@`. The mirror keeps each user's ID on the owner, to map requests back. Records of the mirror's own users follow [attribution](#attribution). |
+| Replies, mentions, and text | The mirror maps `reply_to.message_id` and the IDs in `mentions` both ways, through the copies' `ext.remote` and the users' IDs on the owner. It rewrites each `@id` in `body.text` whose ID is in `mentions`, outside the code spans and fenced blocks of Markdown text ([Appendix A.3](../PROTOCOL.md#a3-prefixes-in-text)). A mirror user that has no ID on the owner yet is mentioned as its remote user ID, `<user_id>@<mirror host>`. Mentions of users who are not members, or not known, stay as sent. A link without `server` in the text refers to the owner, so the mirror adds the owner's `server` to it, outside code spans and fenced blocks as for `@id` ([Appendix A.4](../PROTOCOL.md#a4-links)). |
+| Edits, moves, and deletes | A new snapshot from the owner is a new snapshot of the copy, from the copy's author only ([attribution](#attribution)). A mirror user's save is a `message` request through the link ([§4.4](../PROTOCOL.md#44-edit)). A move out of the shared rooms deletes the copy. |
+| Reactions | The owner's reactions record replaces the sets of the users that it carries ([§4.7](../PROTOCOL.md#47-reactions)). A mirror that refuses keys it does not know, such as custom emoji, leaves out only those keys. A mirror user's reaction is a `reactions` request through the link. |
+| Memberships | The mirror copies the owner's membership records. When a user of the mirror joins or leaves the mirror room, the mirror sends a `room_join` or `room_leave` through the link. When it makes the mirror room, the mirror joins the owner's members to it as remote users, from the owner's member list ([§4.2.1](../PROTOCOL.md#421-listing)). It then copies each membership record from `history`, also after a close, except those of links and of its own users' remote users. So an owner's removal of a mirror user is not copied: the user stays in the mirror room, and its next write gets `removed`. A member list that the owner cut short only adds members: the mirror cannot tell who left from it. So both servers list the same people, admins included, apart from links and such removals, and show the same joins and leaves. A mirror with limits on accounts or private rooms can seed fewer members, such as those who wrote recently. |
+| Profiles | The mirror updates its remote users from the owner's records and `user` notifications ([§3.3.3](../PROTOCOL.md#333-changes)). It sends a `me` request with the user's `name` through the link for its own users: when it first sends for a user, and after each change, on the next connection if it is closed. Avatars are not sent. The result's `you` gives the user's ID on the owner. `roles` stay each server's own. |
+| Rooms | The mirror room's `title` and `description` start as the owner's, and are then the mirror's own. Its `private` is set when the mirror makes it. When the owner's room later becomes private, a public mirror room stops mirroring. When it becomes public, a private mirror room stays private. |
+| Threads | The mirror makes a thread of the mirror room for each thread that the link has joined, and writes its records there. Each later record of the owner's thread sets the mirror thread's `title` and `description`. Only the mirror room keeps its own. The mirror takes a new thread's first members from the thread's record in a `room_update` `joined`, which carries `members`. It does so also when an earlier `updated` record already made the mirror thread, because the creator joined before the link did. For the threads that exist at `/remote connect`, it takes them from the member list ([§4.2.1](../PROTOCOL.md#421-listing)). A mirror user's new thread, or save of a thread's `title`, is a `room_set` request through the link, without `private`. Threads of threads are mirrored like threads; a mirror without them leaves them out. |
+| System notices | Never copied. `~server` and `~room` speak for one server ([Appendix A.1](../PROTOCOL.md#a1-system-identities-and-scoped-notices)). |
+| Custom emoji | Keys in reactions and text belong to the owner's catalog ([`ext:emoji`](../extensions/ext_emoji.md)). The owner can refuse a key that it does not have, which the mirror user sees as an error. |
+| Uploads, avatars, emoji images, and live text | The mirror copies them with a new `upload` embed ([§4.8.4](../PROTOCOL.md#484-embedupload)), or writes a link to the original. For now, the mirror refuses its users' messages with uploads: an upload is written after the message's result, so the mirror cannot send a link to it with the message. Clients load `og` media and live text only from the server's own origins ([§4.8.1](../PROTOCOL.md#481-opengraph-metadata-og), [`ext:media`](../extensions/ext_media.md)). Live text can wait until it ends, when the snapshot holds it in `body.text` or `output`. |
+
+## Moderation
+
+- The owner's moderators need to be able to delete any message in the room,
+  because that is the only delete that reaches every mirror.
+- A mirror's admin or moderator who deletes a copy that they did not write
+  hides it for the mirror's users: the mirror does not send the delete to the
+  owner, and its later reads leave the copy hidden. The mirror keeps its
+  hides apart from the owner's deletes, so that the owner's later save of a
+  deleted message, a restore, still reaches the copy.
+- A remote user that the mirror's admin removes from the mirror room is left
+  out the same way.
+- The owner's removal of a mirror user is not copied ([Memberships](#mapping)).
+
+## Wake-ups
+
+- A mirror that stays connected receives the room live.
+- A mirror that sleeps between requests, such as a Cloudflare Durable Object,
+  registers a webhook for the link ([link webhooks](#link-webhooks)), closes
+  its connection, and reads again when a call arrives.
+- A sleeping mirror also reads after its own users' requests, and now and
+  then, in case a call was lost.
+
+## Reliability
+
+### Deduplication
+
+- The mirror sends each of its users' requests with a request `id` made from
+  the user and the user's own request `id`, such as `<user_id>:<id>`. So the
+  `id`s of different users never collide, whether the owner deduplicates by
+  the link or by the remote user
+  ([§1.2](../PROTOCOL.md#12-retries-and-deduplication)). A request sent again
+  after a close is then a duplicate.
+- The mirror keeps each `id` within 128 bytes: when `<user_id>:<id>` is
+  longer, it sends a hash of it, which a resend repeats.
+- An owner that forgets request `id`s when it restarts can post a resend
+  twice. So the owner keeps a link's `id`s across restarts where it can.
+
+### Attribution
+
+- A record from the mirror's own user changes the mirror room only when the
+  mirror sent the request that made it, or when it changes a copy of that
+  user's message, such as a moderator's delete. The mirror leaves out any
+  other, so that an owner cannot write as the mirror's users.
+- Each request that the mirror sent lets one record through, once.
+- The mirror keeps the requests that it sent until their records arrive, also
+  across a restart. Suggested convention: for a week, and at most the 64
+  newest of each user. So a mirror that was away for days still writes what
+  its users sent meanwhile.
+- The mirror changes a copy only with a snapshot from the copy's author. The
+  owner keeps `from` in every snapshot of a message
+  ([§4.4](../PROTOCOL.md#44-edit)), a moderator's delete included. The mirror
+  leaves out any other snapshot, so that an owner cannot change one user's
+  copy as another, such as an admin of the mirror.
+
+### Retention
+
+- The mirror keeps which copy is which original apart from the copies, so
+  that it finds them after a delete. When its own history retention
+  discards a copy ([§4.3.3](../PROTOCOL.md#433-availability-and-retention)),
+  it forgets that copy too.
+- The owner's retention can discard records before the mirror reads them
+  ([reading the room](#reading-the-room)).
+
+### Order
+
+- The owner sends the record of a request before its result
+  ([§1](../PROTOCOL.md#1-transport--framing)). So when the result arrives,
+  the mirror has received the record. A mirror that handles notifications
+  apart from results first finishes every notification that arrived before
+  the result, then answers its user. A `reactions` result carries no ID, so
+  only this order ties it to its record.
+- The mirror applies the records of a `history` page in `log_id` order across
+  its arrays, so that a thread exists before its messages, and a message
+  before its reactions. It applies room records whatever their `log_id`,
+  because a thread's record in a `room_update` keeps its creation `log_id`.
+
+### Rates
+
 - Write the mirror to fit the owner's limits on frames, requests, and
   `history` pages. A link carries every remote user's writes, and reads the
   whole room after an outage, so an owner can give it larger limits.
@@ -149,36 +306,10 @@ Writing:
   requests at once, on a link's connection, and an owner allows a link at
   least that, and at least 10 `history` pages and 10 `room_list` requests a
   minute.
-
-Server policies:
-
-- Policies that refuse automated clients, such as other Cloudflare Workers,
-  or that remove idle accounts or quiet or empty rooms, need to leave links,
-  their webhooks, remote users, shared rooms, and mirror rooms and their
-  threads alone.
-- A copy sends pushes like any message ([§4.9](../PROTOCOL.md#49-push)). After
-  a long outage, the mirror can leave old messages out of pushes.
-- A mirror's admin or moderator who deletes a copy that they did not write
-  hides it for the mirror's users: the mirror does not send the delete to the
-  owner, and its later reads leave the copy hidden. The mirror keeps its
-  hides apart from the owner's deletes, so that the owner's later save of a
-  deleted message, a restore, still reaches the copy. A remote user that the
-  mirror's admin removes from the mirror room is left out the same way.
-- The owner's moderators need to be able to delete any message in the room,
-  because that is the only delete that reaches every mirror.
-
-Sharing:
-
-- To stop sharing a room, the owner's admin removes the link from the room,
-  or the mirror's admin runs `/remote unshare` in the mirror room, which makes
-  the link leave the room. The mirror room then stays, with its copies, and
-  takes no more writes.
-- A mirror's users need no accounts on the owner. People who also want one
-  can sign in there with their own server as an OpenID Connect provider
-  ([§4.12](../PROTOCOL.md#412-external-sign-in), with
-  [`ext:oauth`](../extensions/ext_oauth.md#identity-provider-optional)).
-  Such an account is a local user, separate from the remote user of the same
-  person.
+- The owner can also limit the new messages that a link posts in a minute,
+  for all of its remote users together, in addition to each user's own limit.
+  So a mirror that makes a new remote user for each message cannot flood the
+  room. Suggested convention: 600 a minute.
 
 ## Draft extension: `ext:remote`
 
@@ -219,6 +350,8 @@ rules for a link's token, invites, and webhook do not apply to it.
 {"id": "bob:c19", "result": {"message_id": "1724803600000"}}
 ```
 
+### The `remote` object
+
 ```ts
 class Remote {                  // user.ext.remote, message.ext.remote, room.ext.remote
   server?: string;              // the address (§1) of the server or network the user, or the original, is from
@@ -230,8 +363,6 @@ class Remote {                  // user.ext.remote, message.ext.remote, room.ext
   links?: string[];             // on a room: the addresses of the links that share it
 }
 ```
-
-Remote users and copies:
 
 - `server` is where the user, or the original, is from, however many
   servers it passed through. An IRC user that a.example bridges, mirrored on
@@ -252,6 +383,8 @@ Remote users and copies:
   message can be both, such as a remote user's message from a bridged
   network. A copy whose author is not a user of `server` has no `user_id`:
   the origin of its author is in `from`.
+- A mirror sets `at` to the original's `message_id`
+  ([§2.2](../PROTOCOL.md#22-message_id)).
 - A mirror room's `remote`, or its thread's, carries `server` and `room_id`,
   and `via` when the room it mirrors is itself a mirror room: `server` is
   then the host of the original room.
@@ -261,6 +394,15 @@ Remote users and copies:
   `links`, unless it is private. A room's `remote` can have `links` alone,
   or `links` with `server` and `room_id` for a mirror room that is also
   shared on.
+- The IDs in `remote` are the remote server's. They refer to nothing on this
+  server.
+- `server` and `user_id` hold the values of the link keys `server` and
+  `user` ([Appendix A.4](../PROTOCOL.md#a4-links)). `room_id` and
+  `message_id` hold those of `room` and `message`, with `via` as the
+  `server` key when present, else `server`.
+
+### Remote user identity
+
 - A remote user is an ordinary user. Its `user_id` is the user's ID on
   `server`, `@`, and the host of `server` with its port, if any, such as
   `carol@a.example` ([Appendix A.3](../PROTOCOL.md#a3-prefixes-in-text)). The
@@ -275,6 +417,10 @@ Remote users and copies:
   that network, without `via` on the user. Its link to a network takes over
   a user of that network that another link relayed before the direct link
   existed: the user keeps its `user_id`, and loses `via`.
+- A server's own users are never relayed. The server refuses, with `denied`,
+  a relayed user whose `server` is the server's own address. A mirror does
+  not write a user of the owner's whose `server` is the mirror's own address
+  and that has `via`, and leaves out that user's records.
 - The part of a remote user's `user_id` before `@` holds only the
   characters that Appendix A.3 allows in an ID, at most 256 bytes. The
   server derives it from `remote.user_id`, which keeps the user's exact ID
@@ -285,6 +431,17 @@ Remote users and copies:
 - A bridge identifies a user by an ID that the network authenticates, such
   as an IRC account rather than a nick, so that no one becomes another by
   taking their name.
+- The server keeps a remote user's `name` as the remote server has it, and
+  does not add the origin to it. A server with `ext:remote` gives no local
+  user a `user_id` with an `@`, such as an email address, so that only
+  remote users have one
+  ([Appendix A.3](../PROTOCOL.md#a3-prefixes-in-text)).
+- The server can give the role `bot` ([§3.3.4](../PROTOCOL.md#334-roles)) to
+  a remote user that the remote server marks as a bot, because
+  [bots](bot.md#how-it-works) skip the messages of users with that role.
+
+### Addresses
+
 - Servers normalize an address by lowercasing its scheme and host, and keep
   its port and path as written. They compare addresses, and take the host
   and port for a `user_id`, after this. An address with a default port, such
@@ -296,39 +453,8 @@ Remote users and copies:
   remote users would get the same `user_id`s). It also refuses a link whose
   host and port Appendix A.3 does not allow in an ID, such as an IPv6
   literal.
-- The server can give the role `bot` ([§3.3.4](../PROTOCOL.md#334-roles)) to
-  a remote user that the remote server marks as a bot, because
-  [bots](bot.md#how-it-works) skip the messages of users with that role.
-- The IDs in `remote` are the remote server's. They refer to nothing on this
-  server.
-- `server` and `user_id` hold the values of the link keys `server` and
-  `user` ([Appendix A.4](../PROTOCOL.md#a4-links)). `room_id` and
-  `message_id` hold those of `room` and `message`, with `via` as the
-  `server` key when present, else `server`. Clients offer a link built from
-  them, such as to the original message, only when the scheme of its
-  `server` key is `ws` or `wss`. Otherwise they show the host of `server`.
-- Clients show the host of `server` with the user's name, such as
-  "Carol (a.example)". The host keeps its port unless it is the default for
-  the scheme, so that two servers on one host stay apart, such as
-  "irc.libera.chat" for `ircs://irc.libera.chat:6697`. Clients read the origin from `remote`, never from the
-  `user_id`.
-- The server keeps a remote user's `name` as the remote server has it, and
-  does not add the origin to it. A server with `ext:remote` gives no local
-  user a `user_id` with an `@`, such as an email address, so that only
-  remote users have one
-  ([Appendix A.3](../PROTOCOL.md#a3-prefixes-in-text)).
-- Clients show each room and thread from its own `remote`. Suggested
-  wording: a room with `links` alone is a shared host, such as "Shared host
-  · with b.example, irc.libera.chat". A room with `server` is a shared
-  remote, such as "Shared remote · hosted by a.example", and with `links`
-  too, "Shared remote · hosted by a.example, also with irc.libera.chat".
-- Clients leave links out of member lists. A room's `links` already say who
-  it is shared with.
-- `message_id` is opaque. Clients show `at`, when present, as the message's
-  time. A mirror sets `at` to the original's `message_id`
-  ([§2.2](../PROTOCOL.md#22-message_id)).
 
-Links:
+### Links
 
 - A link is bound to one remote server, and writes only for it: for its
   users, and for the users that it relays from other servers.
@@ -355,37 +481,6 @@ Links:
 - The server joins the link to each thread of a room that the link has
   joined, when every member of the room can see the thread: to the threads
   that exist when the link joins, and to each new one.
-- A link's webhook is a `push_register` of kind `webhook`, with the trigger
-  `records` and the mode `thin` ([§4.9.2](../PROTOCOL.md#492-triggers),
-  [§4.9.4](../PROTOCOL.md#494-webhook)). It calls the link for every record
-  of the rooms that the link has joined, the link's own included. A server
-  that lets only links use `records` need not list it in
-  `server.push.webhook` ([§4.9.2](../PROTOCOL.md#492-triggers)), so a mirror registers without looking.
-  When the server refuses the registration
-  ([§4.9.1](../PROTOCOL.md#491-registration)), the mirror stays connected.
-- The server does not send `token` in a link's webhook calls. The link signs
-  in with its own token, so every request of the link comes through it: its
-  own, such as a `room_leave` that unshares a room, and those with
-  `ext.remote.user_id`.
-- A thin call covers every record committed before the server sent it, and
-  a record after it gets another thin call, so no record waits for the
-  mirror's next poll.
-- The server accepts a link's webhook only when its `url` is `https`, or
-  `http` on a loopback host, on the host and port of the link's server
-  (otherwise a link could make the server send requests elsewhere). It
-  compares hosts and ports after normalization
-  ([§1](../PROTOCOL.md#1-transport--framing)), with `wss` and `https` both
-  on port 443 by default, and `ws` and `http` on 80. It also verifies the
-  `url`, as for every webhook.
-- The mirror serves this URL on the host and port of its own address,
-  `https` for `wss` and `http` for `ws`, at a path of its choosing. It
-  answers the verification with the owner's `signature_keys` and the
-  registration's `endpoint_id`, and checks the signature of each call. It
-  answers 204, or 410 for a URL that it no longer serves, which removes the
-  registration ([§4.9.1](../PROTOCOL.md#491-registration)). A mirror that
-  sleeps registers on each connection. The verification can arrive before
-  the `push_register` result, so the mirror expects it from when it sends
-  the request. A connected mirror can ignore the calls.
 - A link's connection can close at any time. Nothing that the server keeps
   depends on it.
 - When a link leaves a room, or another user removes it, the server also
@@ -393,7 +488,7 @@ Links:
   are not removals: a remote user joins again with its next write or
   `room_join`.
 
-Acting as remote users:
+### Acting as remote users
 
 - The server ignores `remote` in requests, except from a link (otherwise a
   local user could claim to come from another server).
@@ -435,6 +530,60 @@ Acting as remote users:
   threads. Suggested convention: a limit for each link, below the server's
   own.
 
+### Link webhooks
+
+- A link's webhook is a `push_register` of kind `webhook`, with the trigger
+  `records` and the mode `thin` ([§4.9.2](../PROTOCOL.md#492-triggers),
+  [§4.9.4](../PROTOCOL.md#494-webhook)). It calls the link for every record
+  of the rooms that the link has joined, the link's own included.
+- A server that lets only links use `records` need not list it in
+  `server.push.webhook` ([§4.9.2](../PROTOCOL.md#492-triggers)), so a mirror
+  registers without looking. When the server refuses the registration
+  ([§4.9.1](../PROTOCOL.md#491-registration)), the mirror stays connected.
+- The server does not send `token` in a link's webhook calls. The link signs
+  in with its own token, so every request of the link comes through it: its
+  own, such as a `room_leave` that unshares a room, and those with
+  `ext.remote.user_id`.
+- A thin call covers every record committed before the server sent it, and
+  a record after it gets another thin call, so no record waits for the
+  mirror's next poll.
+- The server accepts a link's webhook only when its `url` is `https`, or
+  `http` on a loopback host, on the host and port of the link's server
+  (otherwise a link could make the server send requests elsewhere). It
+  compares hosts and ports after normalization
+  ([§1](../PROTOCOL.md#1-transport--framing)), with `wss` and `https` both
+  on port 443 by default, and `ws` and `http` on 80. It also verifies the
+  `url`, as for every webhook.
+- The mirror serves this URL on the host and port of its own address,
+  `https` for `wss` and `http` for `ws`, at a path of its choosing. It
+  answers the verification with the owner's `signature_keys` and the
+  registration's `endpoint_id`, and checks the signature of each call. It
+  answers 204, or 410 for a URL that it no longer serves, which removes the
+  registration ([§4.9.1](../PROTOCOL.md#491-registration)).
+- A mirror that sleeps registers on each connection. The verification can
+  arrive before the `push_register` result, so the mirror expects it from
+  when it sends the request. A connected mirror can ignore the calls.
+
+### Display
+
+- Clients show the host of `server` with the user's name, such as
+  "Carol (a.example)". The host keeps its port unless it is the default for
+  the scheme, so that two servers on one host stay apart, such as
+  "irc.libera.chat" for `ircs://irc.libera.chat:6697`.
+- Clients read the origin from `remote`, never from the `user_id`.
+- Clients show each room and thread from its own `remote`. Suggested
+  wording: a room with `links` alone is a shared host, such as "Shared host
+  · with b.example, irc.libera.chat". A room with `server` is a shared
+  remote, such as "Shared remote · hosted by a.example", and with `links`
+  too, "Shared remote · hosted by a.example, also with irc.libera.chat".
+- Clients leave links out of member lists. A room's `links` already say who
+  it is shared with.
+- `message_id` is opaque. Clients show `at`, when present, as the message's
+  time.
+- Clients offer a link built from `remote`, such as to the original message,
+  only when the scheme of its `server` key is `ws` or `wss`. Otherwise they
+  show the host of `server`.
+
 The capability covers the shapes that clients read: `remote` on users,
 messages, and rooms, the form of a remote user's `user_id`, and the error
 data. So a server advertises it also when all of its links are bridges.
@@ -451,7 +600,7 @@ ones, told apart only by the `@` in their `user_id`s, and servers drop
 - **Times.** A copy's `log_id` is its commit time on the mirror. A record
   that is copied late, such as after an outage, shows the time it arrived, at
   the end of the room. Clients with
-  [`ext:remote`](#draft-extension-extremote) can show the original time.
+  [`ext:remote`](#display) can show the original time.
 - **Moderation.** The owner's moderators moderate the room for every server.
   A mirror's admins can hide copies and remove remote users only for their
   own users. A tombstone has no `ext`, so a deleted copy no longer shows its
