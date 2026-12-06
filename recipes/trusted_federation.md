@@ -5,7 +5,8 @@
 **Can two Apron servers share rooms?** Yes, when their operators trust each
 other. One server hosts the room, and the other mirrors it: it shows the room
 to its own users, and passes their writes to the host. Clients see an
-ordinary server, and need no changes.
+ordinary server. They need no changes, apart from how they read the text of
+other servers' users ([reading text](#reading-text)).
 
 The host trusts the mirror to say which of the mirror's users wrote each
 request. The mirror trusts the host with the room: its records, their order,
@@ -210,8 +211,8 @@ lists the request for each kind of write.
 | Thing | How the mirror handles it |
 |---|---|
 | Messages | The mirror writes a copy with its own `message_id` and `log_id`. The copy's `ext.remote` carries the owner's `room_id` and `message_id`. A tombstone drops `ext` ([§4.4](../PROTOCOL.md#44-edit)), so the mirror also keeps this mapping in its own storage, as it does for users ([retention](#retention)). A mirror user's message is a `message` request through the link. The mirror writes the copy when the owner's record arrives, and answers its user with the copy's `message_id`. |
-| Users | The mirror maps a user by its `ext.remote`. A user whose `ext.remote.server` is this mirror, with no `via`, is the mirror's own user, `ext.remote.user_id`. One with `via` is not written ([remote user identity](#remote-user-identity)). The owner's users, and other mirrors' users, are written as remote users ([Appendix A.3](../PROTOCOL.md#a3-prefixes-in-text)). The mirror maps by the form of `user_id` only a user object without `ext.remote`, or a `user_id` of the owner's that it has not seen: one that ends in `@` and the mirror's own host is that user of the mirror, one with another `@` stays as it is in text and `mentions`, and is not written, because the mirror does not know that server's address (the owner sets `ext.remote` on every relayed user's object, so this happens only for IDs in text), and any other gets `@` and the owner's host. It never adds a host to an ID that already has an `@`. The mirror keeps each user's ID on the owner, to map requests back. Records of the mirror's own users follow [attribution](#attribution). |
-| Replies, mentions, and text | The mirror maps `reply_to.message_id` and the IDs in `mentions` both ways, through the copies' `ext.remote` and the users' IDs on the owner. It rewrites each `@id` in `body.text` whose ID is in `mentions`, outside the code spans and fenced blocks of Markdown text ([Appendix A.3](../PROTOCOL.md#a3-prefixes-in-text)). A mirror user that has no ID on the owner yet is mentioned as its remote user ID, `<user_id>@<mirror host>`. Mentions of users who are not members, or not known, stay as sent. A link without `server` in the text refers to the owner, so the mirror adds the owner's `server` to it, outside code spans and fenced blocks as for `@id` ([Appendix A.4](../PROTOCOL.md#a4-links)). |
+| Users | The mirror maps a user by its `ext.remote`. A user whose `ext.remote.server` is this mirror, with no `via`, is the mirror's own user, `ext.remote.user_id`. One with `via` is not written ([remote user identity](#remote-user-identity)). The owner's users, and other mirrors' users, are written as remote users ([Appendix A.3](../PROTOCOL.md#a3-prefixes-in-text)). The mirror maps by the form of `user_id` only a user object without `ext.remote`, or a `user_id` of the owner's that it has not seen: one that ends in `@` and the mirror's own host is that user of the mirror, one with another `@` stays as it is, and is not written, because the mirror does not know that server's address (the owner sets `ext.remote` on every relayed user's object, so this happens only for IDs in `mentions`), and any other gets `@` and the owner's host. It never adds a host to an ID that already has an `@`. The mirror keeps each user's ID on the owner, to map requests back. Records of the mirror's own users follow [attribution](#attribution). |
+| Replies, mentions, and text | The mirror maps `reply_to.message_id` and the IDs in `mentions` both ways, through the copies' `ext.remote` and the users' IDs on the owner. An ID in `mentions` that the mirror has not seen maps by its form, as for users. A mirror user that has no ID on the owner yet is mentioned as its remote user ID, `<user_id>@<mirror host>`. Neither server changes `body.text`. It stays as the author's composer wrote it, with the IDs of the author's server, and clients read it from there ([reading text](#reading-text)). |
 | Edits, moves, and deletes | A new snapshot from the owner is a new snapshot of the copy, from the copy's author only ([attribution](#attribution)). A mirror user's save is a `message` request through the link ([§4.4](../PROTOCOL.md#44-edit)). A move out of the shared rooms deletes the copy. |
 | Reactions | The owner's reactions record replaces the sets of the users that it carries ([§4.7](../PROTOCOL.md#47-reactions)). A mirror that refuses keys it does not know, such as custom emoji, leaves out only those keys. A mirror user's reaction is a `reactions` request through the link. |
 | Memberships | The mirror copies the owner's membership records. When a user of the mirror joins or leaves the mirror room, the mirror sends a `room_join` or `room_leave` through the link. When it makes the mirror room, the mirror joins the owner's members to it as remote users, from the owner's member list ([§4.2.1](../PROTOCOL.md#421-listing)). It then copies each membership record from `history`, also after a close, except those of links and of its own users' remote users. So an owner's removal of a mirror user is not copied: the user stays in the mirror room, and its next write gets `removed`. A member list that the owner cut short only adds members: the mirror cannot tell who left from it. So both servers list the same people, admins included, apart from links and such removals, and show the same joins and leaves. A mirror with limits on accounts or private rooms can seed fewer members, such as those who wrote recently. |
@@ -572,6 +573,68 @@ class Remote {                  // user.ext.remote, message.ext.remote, room.ext
   arrive before the `push_register` result, so the mirror expects it from
   when it sends the request. A connected mirror can ignore the calls.
 
+### Reading text
+
+Servers never change `body.text`. A message's text stays as its author's
+composer wrote it, with the IDs of the author's server. So clients read the
+references in a remote user's text relative to that server, and find the
+users that it mentions in `mentions`, which servers map like any other ID.
+Other protocols also leave the text as written, and carry mentions beside
+it: Matrix in `m.mentions`, ActivityPub in `Mention` tags, and XMPP in
+references (XEP-0372). Bridges to other networks, such as mautrix and
+matterbridge, do translate text, as the
+[Slack bridge](slack_bridge.md#mapping) does.
+
+- A message's **origin** is the server of its author: the `remote.server` of
+  the author's user object, or this server for a local author. The **origin
+  host** is that address's host and port, as a `user_id` uses it
+  ([addresses](#addresses)).
+- Clients read the text of a local author as without the extension.
+- In a remote author's text:
+  - `@x`, where `x` has no `@`, refers to the origin's user `x`, which is
+    `x@<origin host>` on this server.
+  - `@y@h` refers to this server's user `y` when `h` is this server's host,
+    and to the user `y@h` otherwise, because a user of a third server has
+    the same `user_id` on every server.
+  - Clients find this from `mentions`, without this server's host: `@y@h`
+    refers to `y` when `mentions` lists `y` but not `y@h`. A server maps
+    `y@<its own host>` in `mentions` to `y` ([Mapping](#mapping)). (Neither
+    the `server` frame nor `remote` carries the server's own address, and
+    the address that a client connects to can differ from the one that other
+    servers use.)
+  - `@&role` and `#room` refer to the origin's roles and rooms. Clients show
+    them as written, or show `#room` as a link with the origin's address as
+    `server` ([Appendix A.4](../PROTOCOL.md#a4-links)).
+  - A link without `server` refers to the origin.
+- Only the users in `mentions` are mentioned
+  ([§3.5.5](../PROTOCOL.md#355-mentions)). A token that refers to no user in
+  `mentions` renders as written.
+- A bridge inside a server writes the text of its network's users in the same
+  way, with the network as the origin: `@x` for a user of the network, and
+  `@y@h` for anyone else.
+
+For example, Bob of b.example mentions Carol of a.example and Dave of
+b.example in a room that a.example owns, and c.example mirrors too:
+
+```jsonc
+// on b.example, as Bob's composer wrote it
+"body": {"text": "Done, @carol@a.example and @dave.", "mentions": ["carol@a.example", "dave"]}
+// on a.example, the owner
+"body": {"text": "Done, @carol@a.example and @dave.", "mentions": ["carol", "dave@b.example"]}
+// on c.example, another mirror
+"body": {"text": "Done, @carol@a.example and @dave.", "mentions": ["carol@a.example", "dave@b.example"]}
+```
+
+- On b.example, Bob is a local author, so clients read the text as written.
+- On a.example, the origin host is `b.example`. `@carol@a.example` refers to
+  `carol`, because `mentions` lists `carol` but not `carol@a.example`.
+  `@dave` refers to `dave@b.example`.
+- On c.example, `@carol@a.example` refers to `carol@a.example`, and `@dave`
+  to `dave@b.example`.
+
+A client without the extension shows the text as written. It still notifies
+the right users, because notifications come from `mentions` alone.
+
 ### Display
 
 - Clients show the host of `server` with the user's name, such as
@@ -593,11 +656,11 @@ class Remote {                  // user.ext.remote, message.ext.remote, room.ext
   show the host of `server`.
 
 The capability covers the shapes that clients read: `remote` on users,
-messages, and rooms, the form of a remote user's `user_id`, and the error
-data. So a server advertises it also when all of its links are bridges.
-Without the capability, clients show remote users and their messages as local
-ones, told apart only by the `@` in their `user_id`s, and servers drop
-`remote` from requests.
+messages, and rooms, the form of a remote user's `user_id`, how to read a
+remote user's text, and the error data. So a server advertises it also when
+all of its links are bridges. Without the capability, clients show remote
+users and their messages as local ones, told apart only by the `@` in their
+`user_id`s, and servers drop `remote` from requests.
 
 ## Limits
 
@@ -618,6 +681,10 @@ ones, told apart only by the `@` in their `user_id`s, and servers drop
   to its members, and some allow no threads in a private room. So the
   threads of a private shared room are mirrored only where the owner makes
   them visible to every member, and the mirror allows them.
+- **Text in other clients.** A client without
+  [`ext:remote`](#reading-text) reads a remote user's text as a local user's.
+  So `@dave` from b.example can show as this server's `dave`. It still
+  notifies only the users in `mentions`.
 - **Shared editing.** Only the owner's rules decide who can save a message
   that [`ext:editors`](../extensions/ext_editors.md) shares. The mirror
   leaves `ext.editors` off its copy.
