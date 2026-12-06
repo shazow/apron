@@ -1,23 +1,28 @@
 # Slack bridge
 
 **Status**: Work in progress. Nothing here is built or tested, and the
-[open questions](#open-questions) come first. Slack facts were checked on
-2026-11-29.
+[open questions](#open-questions) need answers first. Slack facts were checked
+on 2026-11-29.
 
 **Can an Apron room and a Slack channel be one conversation, with each person
-as themselves on both sides?** Mostly, with a bridge built on
-[trusted federation](trusted_federation.md). People who link their Slack and
-Apron accounts are **double puppeted**: their Slack messages show on Apron
-from their own Apron account, and their Apron messages show on Slack as posted
-by them. Everyone else shows on Apron as a remote user, and on Slack as the
+as themselves on both sides?** Mostly, with a bridge that takes one of the
+roles of [trusted federation](trusted_federation.md). People who link their
+Slack and Apron accounts are **double puppeted**: their Slack messages show on
+Apron from their own Apron account, and their Apron messages show on Slack as
+posted by them. Everyone else shows on Apron as a
+[remote user](trusted_federation.md#remote-users), and on Slack as the
 bridge's bot with their name and server.
 
 ## How it works
 
-The bridge takes one of two places, depending on where the conversation lives
-([question 1](#open-questions)). The Slack side is the same in both.
+The bridge takes the owner role or the mirror role, depending on where the
+conversation lives ([question 1](#open-questions)). Each role works as
+trusted federation describes it, and this recipe adds only the Slack side,
+which is the same in both roles.
 
-When Slack hosts the channel, the bridge is the **owner**:
+When Slack hosts the channel, the bridge takes the
+[owner role](trusted_federation.md#the-owner-role): it is an owner whose
+records come from Slack.
 
 1. The bridge is an Apron server with a Slack adapter, such as the Go or
    Cloudflare server with hooks for the adapter. Each bridged channel is a
@@ -25,30 +30,42 @@ When Slack hosts the channel, the bridge is the **owner**:
    bridge's own users, with their Slack user IDs, such as `U0BOB`.
 2. The Slack app receives the channel's events, and the adapter writes each
    one as a record of the room.
-3. An admin of an Apron server mirrors the room: `/remote invite` on the
-   bridge, and `/remote connect` on the Apron server, as in trusted
-   federation. Several Apron servers can mirror one channel.
-4. When Alice has linked her accounts, the adapter writes her Slack message
-   as from her remote user on the bridge, `alice@apron.example`, with
-   `ext.remote`. The mirror writes a record of a remote user whose server is
-   the mirror itself as its own user, so Apron shows the message from
-   `alice`. Nothing new is on the wire.
-5. An Apron user's write reaches the bridge as an act-as request through the
-   link. The adapter posts it to Slack, records it, and answers the request.
-6. Slack is the authority for the channel. A delete on Slack reaches every
-   mirror, and an Apron moderator hides copies only for their own users.
+3. Apron servers mirror the room
+   ([setting up](trusted_federation.md#setting-up)). Several Apron servers
+   can mirror one channel.
+4. An Apron user's write reaches the bridge as an
+   [act-as request](trusted_federation.md#act-as-through-a-link). The adapter
+   posts it to Slack, records it, and answers the request.
+5. A linked person's Slack message would show on Apron from their own
+   account if the adapter wrote it from their remote user on the bridge,
+   such as `alice@apron.example`. But the mirror writes as its own users only
+   what it sent ([attribution](trusted_federation.md#attribution)), and
+   leaves such a record out. So, unless
+   [question 4](#open-questions) changes that, the adapter writes a linked
+   person's Slack messages from their Slack user, as for anyone else.
+6. Slack is the authority for the channel
+   ([moderation](trusted_federation.md#moderation)). A delete on Slack
+   reaches every mirror, and an Apron moderator hides copies only for their
+   own users.
 
-When Apron hosts the room, the bridge is a **mirror**:
+When Apron hosts the room, the bridge takes the
+[mirror role](trusted_federation.md#the-mirror-role): it is a mirror that
+posts to Slack instead of a mirror room.
 
-1. The Apron server invites the bridge, and the Slack channel is the bridge's
-   mirror room.
-2. The bridge reads the room through its link. A webhook call wakes it when
-   the room changes ([§4.9.4](../PROTOCOL.md#494-webhook)), so it can run
-   serverless. It posts each record to Slack.
-3. A Slack user's message is an act-as request through the link, from a
-   remote user such as `U0BOB@bridge.example`. A linked user shows as a
-   remote user too, beside their own Apron account: a link acts only as
-   remote users ([question 3](#open-questions)).
+1. The Apron server invites the bridge
+   ([setting up](trusted_federation.md#setting-up)), and the Slack channel
+   takes the place of the mirror room.
+2. The bridge [reads the room](trusted_federation.md#reading-the-room)
+   through its link, and posts each record to Slack. A
+   [wake-up](trusted_federation.md#wake-ups) call starts it when the room
+   changes, so it can run serverless.
+3. A Slack user's message is an
+   [act-as request](trusted_federation.md#act-as-through-a-link) through the
+   link, from a remote user such as `U0BOB@bridge.example`. Its request `id`
+   can be made from the Slack user and the message's `ts`
+   ([deduplication](trusted_federation.md#deduplication)). A linked person
+   shows as a remote user too, beside their own Apron account: a link acts
+   only as remote users ([question 3](#open-questions)).
 4. Slack has already shown a Slack user's message when the Apron server
    answers. When the server refuses it, the bridge tells the author, such
    as with an ephemeral message, because the two sides now differ.
@@ -77,10 +94,11 @@ On the Slack side:
   always shows the person's server.
 - Answer each Events API delivery within 3 seconds, and do the work after.
   Slack retries 3 times. Deduplicate by `event_id`.
-- Recognize the bridge's own posts by the `ts` that each call returned, not
-  by `bot_id`. Slack can deliver the event before the call returns, so post
-  one message at a time in each channel, and hold the channel's events until
-  the call returns.
+- The bridge never posts back to Slack what came from Slack
+  ([links](trusted_federation.md#links)). Recognize the bridge's own posts by
+  the `ts` that each call returned, not by `bot_id`. Slack can deliver the
+  event before the call returns, so post one message at a time in each
+  channel, and hold the channel's events until the call returns.
 - `chat.postMessage` takes no idempotency key. Keep an outbox, so that a post
   whose answer was lost is not sent again blindly.
 - Only the token that posted a message can edit or delete it, so remember
@@ -114,13 +132,14 @@ On the Slack side:
 Decisions:
 
 1. **Where does the conversation live?** On Slack, with the bridge as owner,
-   on Apron, with the bridge as mirror, or chosen for each channel. As owner,
-   double puppeting works both ways today. As mirror, the bridge is lighter
-   and serverless, but needs question 3.
+   on Apron, with the bridge as mirror, or chosen for each channel. As mirror,
+   the bridge is lighter and serverless. Double puppeting toward Slack works
+   in both roles. Toward Apron, it needs question 4 as owner, and question 3
+   as mirror.
 2. **A server, or serverless?** As owner, the bridge is an Apron server. As
    mirror, it can be two HTTP handlers, apart from question 9.
-3. **Should a link act as a local user who consented?** Proposed for the
-   draft `ext:remote`:
+3. **Should a link act as a local user who consented?** This is for the bridge
+   as mirror. Proposed for the draft `ext:remote`:
    - The person approves a grant on their own server's consent page
      ([§4.12](../PROTOCOL.md#412-external-sign-in), with a scope such as
      `ext:remote`), never because the bridge says so.
@@ -131,13 +150,14 @@ Decisions:
      so clients can show "via Slack", and the bridge can skip its own
      records.
    - The person can list and revoke grants. Removing the link revokes them.
-4. **Should a mirror check attribution?** Today a mirror writes any record of
-   its own users' remote users as its own users. So an owner, such as a
-   compromised bridge, can post as any of the mirror's users, admins
-   included. A mirror could write such a record as its own user only when it
-   sent the request that made it, or when the user allowed that owner.
-   Otherwise, it writes the record from a remote user of the owner. This
-   would apply to trusted federation too.
+4. **Should a mirror accept an owner's record as a user who allowed it?** This
+   is for the bridge as owner. A trusted federation mirror writes as its own
+   users only the records of requests that it sent
+   ([attribution](trusted_federation.md#attribution)), so that an owner, such
+   as a compromised bridge, cannot post as the mirror's users. A mirror could
+   also accept a record of a user's remote user from an owner that the user
+   allowed, such as with a grant like that of question 3. This would apply to
+   trusted federation too.
 5. **One app for each customer, or one distributed app?**
    - Since 2025-05-29, distributed apps outside Slack's Marketplace get
      `conversations.history` and `conversations.replies` at 1 request a
@@ -157,23 +177,25 @@ Decisions:
    server, an account has at most 8 connections, and an address 30 a minute,
    so a connection for each Slack event fails in a busy channel. A small
    extension, a POST of frames that returns their results, would fix it, and
-   answers the same open question of the [bots recipe](bot.md). Until then, one Durable
-   Object holds the link's connection for a short time.
+   answers the same open question of the [bots recipe](bot.md). Until then,
+   one Durable Object holds the link's connection for a short time.
 10. **Moderation across the bridge:** keep each side's deletes of the other
     side's messages as local hides, or let a Slack admin link to delete on
     Slack?
 
 Smaller gaps in Apron:
 
-- **Full webhook calls for links.** The federation recipe asks links for
-  calls that only knock. A call with the records would save the bridge a
-  connection when it only posts to Slack.
+- **Full webhook calls for links.** A
+  [link's webhook](trusted_federation.md#link-webhooks) calls are thin: they
+  only knock. A call with the records would save the bridge a connection
+  when it only posts to Slack.
 - **Avatars.** A link's `me` sends only `name`. With an `https` URL for the
   avatar, ghosts on both sides would have images.
 - **Thread anchors.** Slack threads start at a message, and Apron threads
   don't. Suggested convention: a bridged thread's first message has
   `reply_to` set to the root message in the room.
-- **Backfill.** A mirror room starts at the owner's latest record. Slack's
+- **Backfill.** A mirror room starts at the owner's latest record
+  ([reading the room](trusted_federation.md#reading-the-room)). Slack's
   limits and terms argue against copying older history anyway.
 
 To test on Slack before building:
@@ -187,8 +209,9 @@ To test on Slack before building:
 
 ## Limits
 
-- **The host must be up.** While the owner, or Slack behind a bridge that
-  owns the room, is down, the other side can read but not write.
+- **The host must be up.** As in trusted federation, while the host is down,
+  the other side can read but not write. The host is Slack when the bridge
+  is the owner.
 - **Rate limits.** Slack counts each method for each workspace and app, and
   user tokens share the app's budget. Posting is about 1 message a second in
   each channel. Edits, deletes, and reactions share about 50 requests a
