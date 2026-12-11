@@ -2649,15 +2649,12 @@ Calls:
 - A call carries only the fields that the class marks for its `mode`, or for
   an error call.
 - With the `mode` `"full"`, a call carries the records that called the
-  webhook, in `log_id` order. One call MAY carry several.
+  webhook. One call MAY carry several. It MAY also carry other records that
+  help read the call. It carries all of them in `log_id` order.
 - With `"thin"`, `rooms` lists each room that has a record that called the
   webhook, with only its `room_id` and `latest_log_id`
   ([§4.2.1](#421-listing)). A thin call covers every record that was
   committed before the server first sent it.
-- For each reaction set that called the webhook, a `"full"` call also
-  carries the reacting user's previous set on that message. The previous set
-  is a reaction set with only that user, at the `log_id` of the record that
-  set it. The server leaves it out only when it was empty.
 - For each reaction set that called the webhook, a `"full"` call SHOULD also
   carry the current snapshot of the message.
 - `matches` has an entry for each message that called the webhook. Its

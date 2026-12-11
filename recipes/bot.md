@@ -201,9 +201,8 @@ A webhook bot:
       complete objects, with their `roles`. Each record's `from` is as
       recorded, so read the `roles` from `users`. The bot then needs no
       `room_list` or `history` in the common case.
-    - for each reaction set that called the webhook, the user's previous set
-      on that message, and the message. So the bot sees which emoji the user
-      added or removed, and what they reacted to, without state of its own.
+    - for each reaction set that called the webhook, the message. So the bot
+      sees what the user reacted to.
     - `attempt`, `since`, and `token`, which other steps use.
 
     Advice for the server:
@@ -220,8 +219,6 @@ A webhook bot:
     - When one call carries several snapshots of a message, such as the
       message and its edit, its entry in `matches` holds the triggers that
       any of them matched.
-    - Keep each user's reaction set with the `log_id` that set it, so that a
-      call can carry the previous set.
     - Limit calls for each bot and for the whole server, each day, such as
       10,000 for each bot. After the server skips calls for a limit, the
       next call says how many in `skipped`, as Slack's `app_rate_limited`
@@ -269,15 +266,21 @@ A webhook bot:
       other records as any record ([§2.3](../PROTOCOL.md#23-records-and-replay)).
     - `joined` and `records` show on most messages in the bot's rooms. The
       bot's own messages show only `records`.
-    - For a reaction set, compare its `emojis` with those of the previous set
-      of the same `message_id` and user, the one with the lower `log_id`.
-      Without a previous set, the user had no reactions there. Compare emoji
-      without U+FE0F ([§4.7](../PROTOCOL.md#47-reactions)).
+    - Register an `emojis` filter
+      ([`ext:push_filters`](../extensions/ext_push_filters.md)) with the one
+      emoji that the bot acts on. Each reaction set in a call then adds or
+      removes that emoji: the user added it when their set holds it, and
+      removed it when their set does not. Compare emoji without U+FE0F
+      ([§4.7](../PROTOCOL.md#47-reactions)).
+    - Without a filter, or with several emoji in it, a call does not say what
+      changed. Keep the user's last set for each message, or act only on what
+      the set holds now, such as a 👍 or 👎 vote.
     - Make the request `id` of an action on a reaction from the message, such
       as `i-<message_id>`, to act once for each message. Make it from the
       reaction set's `log_id` to act on each change.
 
-    A call after Carol adds 🐛 to her 👍 on Alice's message:
+    A call to a bot that filters for 🐛, after Carol adds 🐛 to her 👍 on
+    Alice's message:
 
     ```jsonc
     {
@@ -296,10 +299,6 @@ A webhook bot:
         ],
         "reactions": [
           {
-            "log_id": "1724803400200", "message_id": "1724803300100", "room_id": "general",
-            "reactions": [{"from": {"user_id": "carol", "name": "Carol"}, "emojis": ["👍"]}]
-          },
-          {
             "log_id": "1724803500311", "message_id": "1724803300100", "room_id": "general",
             "reactions": [{"from": {"user_id": "carol", "name": "Carol"}, "emojis": ["👍", "🐛"]}]
           }
@@ -310,9 +309,8 @@ A webhook bot:
     }
     ```
 
-    - The set at `1724803400200` did not call the webhook. It is Carol's
-      previous set. The call does not carry `matches`, because no message
-      called the webhook.
+    - Only the reaction set called the webhook, so the call does not carry
+      `matches`. Carol's set holds 🐛, so she added it.
     - A bot that answers in the response does its work first (step 12).
       Otherwise, answer `202` at once, and do the work after the answer,
       such as with `waitUntil` or a queue.
