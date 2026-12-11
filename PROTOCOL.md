@@ -2300,7 +2300,7 @@ present, the server accepts `push_register` and `push_unregister`.
     "apron": 11, "capabilities": ["status"], "auth": ["webauthn", "token"],
     "push": {
       "webpush": {"vapid_key": "BNcR...", "triggers": ["mentions", "replies", "private"]},
-      "webhook": {"signature_keys": ["whpk_UGPbZjhyIvQnydGh/Q+Wb1vVexqu0D1rOnceurAF15k="], "triggers": ["mentions", "replies", "private", "joined", "records"], "modes": ["full", "thin"]}
+      "webhook": {"signature_keys": ["whpk_UGPbZjhyIvQnydGh/Q+Wb1vVexqu0D1rOnceurAF15k="], "triggers": ["mentions", "replies", "private", "joined", "reactions", "records"], "modes": ["full", "thin"]}
     }
   }
 }
@@ -2387,6 +2387,8 @@ push or a webhook call. The result reports how deliveries go:
   - `replies`: new messages whose `reply_to` refers to a message of the user
     ([§3.5.4](#354-references)).
   - `joined`: new messages in rooms that the user joined.
+  - `reactions`: changes to another user's reaction set
+    ([§4.7](#47-reactions)) in rooms that the user joined.
   - `records`: every record of the rooms that the user joined: message
     snapshots, reactions, memberships, and room records. It is for a kind
     whose deliveries carry any record, such as `webhook`.
@@ -2403,7 +2405,7 @@ push or a webhook call. The result reports how deliveries go:
 - Without `triggers`, the server uses its default triggers. These SHOULD be
   `mentions` and `replies`, and also `private` for a `webhook`, where
   advertised.
-- Of the triggers, only `records` matches a user's own messages.
+- Of the triggers, only `records` matches a user's own records.
 - Clients SHOULD NOT register `unread` for a `url` that shows a notification
   for each push, such as a browser's push subscription (each change of the
   count would show a notification without a message).
@@ -2590,8 +2592,8 @@ class Webhook {                 // params of a webhook call or verification
   skipped?: number;             // calls left out for a limit since the previous call
 
   // "full" only: the call
-  first_log_id?: string;        // the oldest record in the call
-  last_log_id?: string;         // the newest record in the call
+  first_log_id?: string;        // the oldest record that called the webhook
+  last_log_id?: string;         // the newest record that called the webhook
 
   // "thin" only: the call
   latest_log_id?: string;       // the newest record that called the webhook
@@ -2652,7 +2654,12 @@ Calls:
   webhook, with only its `room_id` and `latest_log_id`
   ([§4.2.1](#421-listing)). A thin call covers every record that was
   committed before the server first sent it.
-- `matches` has an entry for each message that the call carries. Its
+- A `"full"` call that carries a reaction set that called the webhook also
+  carries the user's previous set on that message: a reaction set with only
+  that user, and the `log_id` of the record that set it. The server leaves
+  it out only when the previous set was empty.
+- That call SHOULD also carry the current snapshot of the message.
+- `matches` has an entry for each message that called the webhook. Its
   `triggers` lists every trigger that the message matches, also one that the
   registration did not choose.
 - Servers SHOULD send each `reply_to` as a full snapshot
