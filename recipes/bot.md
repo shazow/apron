@@ -129,8 +129,9 @@ A webhook bot:
      includes the bot's own records. Every platform that we looked at makes
      the full stream an opt-in.
    - A bot that acts on an emoji, such as one that files an issue for each
-     🐛, registers `reactions`. The server then calls the webhook when
-     another user changes their reaction set in the bot's rooms. With
+     🐛, registers `reactions`. The server then calls the webhook for each
+     reaction set in which another user changes their set, in the bot's
+     rooms. With
      [`ext:push_filters`](../extensions/ext_push_filters.md), the server
      calls only for the emoji that the bot chooses, and can also call for
      public rooms that the bot has not joined.
@@ -193,10 +194,11 @@ A webhook bot:
       as it parses a `history` result.
     - `server` and `you`, which say whom the call is for. So one URL can
       serve several servers and bots.
-    - `matches`, the triggers that each message matches, whether or not the
-      bot registered them. The server knows who wrote the
-      message that was replied to, so the bot does not have to remember the
-      IDs of its own messages.
+    - `matches`, with an entry for each message that called the webhook. The
+      entry lists every trigger that the message matches, whether or not the
+      bot registered them. The server knows who wrote the message that was
+      replied to, so the bot does not have to remember the IDs of its own
+      messages.
     - the `rooms`, each `reply_to` as a full snapshot, and the `users` as
       complete objects, with their `roles`. Each record's `from` is as
       recorded, so read the `roles` from `users`. The bot then needs no
@@ -269,6 +271,40 @@ A webhook bot:
       other records as any record ([§2.3](../PROTOCOL.md#23-records-and-replay)).
     - `joined` and `records` show on most messages in the bot's rooms. The
       bot's own messages show only `records`.
+    - A bot that answers in the response does its work first (step 12).
+      Otherwise, answer `202` at once, and do the work after the answer,
+      such as with `waitUntil` or a queue.
+    - Answer with a 2xx within 30 seconds. Servers wait at least that long
+      ([§4.9.4](../PROTOCOL.md#494-webhook)), the top of the range that
+      Standard Webhooks suggests. Discord and Slack allow 3 seconds.
+    - Server: wait 30 seconds, as the Cloudflare server does, and not much
+      longer, so that a slow bot cannot keep the server busy.
+    - Server: retry a call that timed out, could not connect, or got 429 or
+      5xx, a few times, such as at once, after 5 seconds, and after 5
+      minutes. Then give up. Honor `Retry-After`.
+    - Server: don't retry a call that got 3xx or another 4xx, and don't
+      follow redirects. A 410 removes the registration
+      ([§4.9.1](../PROTOCOL.md#491-registration)).
+    - Server: `"failing"` alone does not stop calls
+      ([§4.9.1](../PROTOCOL.md#491-registration)). When most calls fail for an
+      hour, stop calling until the bot registers again, and tell the owner.
+      Slack's rule is more than 95% of calls in 60 minutes, and only for apps
+      with at least 1,000 calls an hour.
+    - The bot or its owner sees the webhook's `state` by registering again
+      with the same `url`. While the webhook is `"failing"`, that sends a new
+      verification, and the result says `"failing"` until it passes.
+      `reason` says what failed, such as `delivery: HTTP 503 from the URL`, as
+      Telegram's `getWebhookInfo` does. It comes only while something is
+      wrong, so a webhook that is `"on"` has none.
+    - Server: write `reason` as what failed, `verification` or `delivery`,
+      then `: ` and why, so that a program can split it
+      ([§4.9.1](../PROTOCOL.md#491-registration)). Messages for people, such
+      as the answer to `/webhook`, read as prose.
+    - Server: when the bot registers again, or passes a verification, send
+      a call that waits for a retry at once. A bot that restarts then gets
+      its calls without waiting minutes for the next retry.
+
+    Advice for reactions:
     - Register `reactions` without `records`, and an `emojis` filter
       ([`ext:push_filters`](../extensions/ext_push_filters.md)) with the one
       emoji that the bot acts on. Each reaction set in a call then adds or
@@ -330,38 +366,6 @@ A webhook bot:
 
     - Only the reaction set called the webhook, so the call does not carry
       `matches`. Carol's set holds 🐛, so she added it.
-    - A bot that answers in the response does its work first (step 12).
-      Otherwise, answer `202` at once, and do the work after the answer,
-      such as with `waitUntil` or a queue.
-    - Answer with a 2xx within 30 seconds. Servers wait at least that long
-      ([§4.9.4](../PROTOCOL.md#494-webhook)), the top of the range that
-      Standard Webhooks suggests. Discord and Slack allow 3 seconds.
-    - Server: wait 30 seconds, as the Cloudflare server does, and not much
-      longer, so that a slow bot cannot keep the server busy.
-    - Server: retry a call that timed out, could not connect, or got 429 or
-      5xx, a few times, such as at once, after 5 seconds, and after 5
-      minutes. Then give up. Honor `Retry-After`.
-    - Server: don't retry a call that got 3xx or another 4xx, and don't
-      follow redirects. A 410 removes the registration
-      ([§4.9.1](../PROTOCOL.md#491-registration)).
-    - Server: `"failing"` alone does not stop calls
-      ([§4.9.1](../PROTOCOL.md#491-registration)). When most calls fail for an
-      hour, stop calling until the bot registers again, and tell the owner.
-      Slack's rule is more than 95% of calls in 60 minutes, and only for apps
-      with at least 1,000 calls an hour.
-    - The bot or its owner sees the webhook's `state` by registering again
-      with the same `url`. While the webhook is `"failing"`, that sends a new
-      verification, and the result says `"failing"` until it passes.
-      `reason` says what failed, such as `delivery: HTTP 503 from the URL`, as
-      Telegram's `getWebhookInfo` does. It comes only while something is
-      wrong, so a webhook that is `"on"` has none.
-    - Server: write `reason` as what failed, `verification` or `delivery`,
-      then `: ` and why, so that a program can split it
-      ([§4.9.1](../PROTOCOL.md#491-registration)). Messages for people, such
-      as the answer to `/webhook`, read as prose.
-    - Server: when the bot registers again, or passes a verification, send
-      a call that waits for a retry at once. A bot that restarts then gets
-      its calls without waiting minutes for the next retry.
 12. A bot that answers at once can answer in the response: frames, one a
     line, that the server runs in order as the bot
     ([§4.9.4](../PROTOCOL.md#494-webhook)). They can be requests, or
@@ -463,9 +467,10 @@ Delivery:
    a reaction there, through `all_public_rooms`
    ([`ext:push_filters`](../extensions/ext_push_filters.md)). A daemon gets
    no broadcast from that room. `history` with no `room_id` covers only
-   joined rooms, so no catch-up finds them, such as after a call without
-   `since`. How does a bot learn of what it missed? Telegram's Guest Mode delivers such a mention, and lets the bot
-   answer once, with no history.
+   joined rooms. So a catch-up, such as after a call without `since`, does
+   not find them. How does a bot learn of what it missed? Telegram's Guest
+   Mode delivers such a mention, and lets the bot answer once, with no
+   history.
 2. **Watching without joining.** Can a daemon read every public room
    without joining each one? Joining lists the bot as a member of every
    room, and it misses rooms made after it last joined.

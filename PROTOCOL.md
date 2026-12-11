@@ -2387,9 +2387,9 @@ push or a webhook call. The result reports how deliveries go:
   - `replies`: new messages whose `reply_to` refers to a message of the user
     ([§3.5.4](#354-references)).
   - `joined`: new messages in rooms that the user joined.
-  - `reactions`: other users' changes to their reaction sets
-    ([§4.7](#47-reactions)) in rooms that the user joined. The reactions
-    record that a move logs ([§4.4](#44-edit)) is not a change.
+  - `reactions`: reaction sets ([§4.7](#47-reactions)) in which another user
+    changes their set, in rooms that the user joined. The reactions record
+    that a move logs ([§4.4](#44-edit)) is not a change.
   - `records`: every record of the rooms that the user joined: message
     snapshots, reactions, memberships, and room records. It is for a kind
     whose deliveries carry any record, such as `webhook`.
@@ -2603,7 +2603,7 @@ class Webhook {                 // params of a webhook call or verification
   rooms?: Room[];               // "full": the rooms of the records; "thin": each room with a new record
 
   // "full" only: the payload
-  matches?: {message_id: string, triggers: string[]}[];  // the triggers that each message matches
+  matches?: {message_id: string, triggers: string[]}[];  // each message that called, with the triggers that it matches
   messages?: Message[];         // records, split by kind as in a history result (§4.3)
   reactions?: ReactionSet[];
   memberships?: Membership[];
@@ -2650,8 +2650,9 @@ Calls:
 - A call carries only the fields that the class marks for its `mode`, or for
   an error call.
 - With the `mode` `"full"`, a call carries the records that called the
-  webhook. One call MAY carry several. It MAY also carry other records that
-  help read the call. It carries all of them in `log_id` order.
+  webhook. One call MAY carry several. It MAY also carry the current
+  snapshots of other messages that help read the call. It carries all of
+  them in `log_id` order.
 - With `"thin"`, `rooms` lists each room that has a record that called the
   webhook, with only its `room_id` and `latest_log_id`
   ([§4.2.1](#421-listing)). A thin call covers every record that was
