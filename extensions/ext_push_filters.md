@@ -35,15 +35,20 @@ class PushFilters {                     // push_register params.ext.push_filters
 }
 ```
 
-- Each key of `push_filters` is a trigger. Its filters apply only when the
-  registration has that trigger.
+- Each key of `push_filters` is a trigger.
 - With `emojis`, the trigger `reactions` matches only a change that adds one
   of `emojis` to a user's set, or removes one from it.
+- A registration with an empty `emojis` fails with `invalid_params`.
 - With `all_public_rooms`, the trigger `reactions` also matches in public
-  rooms that the user has not joined.
+  rooms that the user has not joined. A public room is a room that the user
+  can see, that is not private
+  ([§4.2.4](../PROTOCOL.md#424-creating-and-editing)), and that is not a
+  thread of a private room.
 - A registration depends on each of its filters. A registration with a
-  filter that the server does not apply, such as one that it does not know,
-  fails with `invalid_params` ([§1](../PROTOCOL.md#1-transport--framing)).
+  filter that the server does not apply fails with `invalid_params`
+  ([§1](../PROTOCOL.md#1-transport--framing)). The server does not apply a
+  filter that it does not know, or a filter for a trigger that the
+  registration does not have.
 - Server policy decides who may use `all_public_rooms`, such as only
   accounts with the role `bot`.
 - Without the extension, clients register `reactions` without filters, and

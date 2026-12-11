@@ -201,8 +201,8 @@ A webhook bot:
       complete objects, with their `roles`. Each record's `from` is as
       recorded, so read the `roles` from `users`. The bot then needs no
       `room_list` or `history` in the common case.
-    - for each reaction set that called the webhook, the message. So the bot
-      sees what the user reacted to.
+    - for each reaction set that matches `reactions`, the message. So the
+      bot sees what the user reacted to.
     - `attempt`, `since`, and `token`, which other steps use.
 
     Advice for the server:
@@ -213,9 +213,10 @@ A webhook bot:
     - `mute` and `dnd` don't apply to a webhook. They silence Web Push only
       ([§4.9.3](../PROTOCOL.md#493-web-push)). A bot that wants fewer calls
       changes its `triggers`.
-    - Send the `rooms`, the `users`, and each `reply_to` as they are when the
-      server first sends the call. The bot merges later records over them as any
-      record ([§2.3](../PROTOCOL.md#23-records-and-replay)).
+    - Send the `rooms`, the `users`, each `reply_to`, and the message of each
+      reaction set as they are when the server first sends the call. The bot
+      merges later records over them as any record
+      ([§2.3](../PROTOCOL.md#23-records-and-replay)).
     - When one call carries several snapshots of a message, such as the
       message and its edit, its entry in `matches` holds the triggers that
       any of them matched.
@@ -227,7 +228,9 @@ A webhook bot:
       ([§1](../PROTOCOL.md#1-transport--framing)).
       To fit it, first send `reply_to` bare. Then leave out the `rooms` and
       `users` that only help read the call. Then split the records over
-      several calls.
+      several calls. Keep the message of each reaction set in the call that
+      carries the set, and leave it out only when the two do not fit
+      together.
     - The signature covers the `endpoint_id`, the timestamp, and the raw
       body. So nobody can replay a call later, or to another bot. With
       Ed25519, the server keeps no secret for each bot, and the bot holds no
@@ -266,18 +269,21 @@ A webhook bot:
       other records as any record ([§2.3](../PROTOCOL.md#23-records-and-replay)).
     - `joined` and `records` show on most messages in the bot's rooms. The
       bot's own messages show only `records`.
-    - Register an `emojis` filter
+    - Register `reactions` without `records`, and an `emojis` filter
       ([`ext:push_filters`](../extensions/ext_push_filters.md)) with the one
       emoji that the bot acts on. Each reaction set in a call then adds or
       removes that emoji: the user added it when their set holds it, and
       removed it when their set does not. Compare emoji without U+FE0F
       ([§4.7](../PROTOCOL.md#47-reactions)).
+    - A filter of 👍 does not match 👍🏽. List each skin tone of the emoji
+      that the bot acts on, such as 👍 and 👍🏽, and treat them as one emoji.
     - One call can carry several sets of the same user on one message, such
       as an add and then a remove. Read them in `log_id` order. The newest
       set decides.
-    - Without a filter, or with several emoji in it, a call does not say what
-      changed. Keep the user's last set for each message, or act only on what
-      the set holds now, such as a 👍 or 👎 vote.
+    - Without a filter, with several emoji in it, or with `records`, a call
+      does not say what changed. Keep the user's last set for each message,
+      or act only on what the set holds now, such as a 👍 or 👎 vote.
+      `records` also carries the bot's own sets. Skip them.
     - Make the request `id` of an action on a reaction from the message, such
       as `i-<message_id>`, to act once for each message. Make it from the
       reaction set's `log_id` to act on each change.
@@ -439,11 +445,13 @@ A webhook bot:
 
 Delivery:
 
-1. **Mentions outside the bot's rooms.** A webhook bot gets a mention in a
-   public room that it has not joined, through `mentions`. A daemon gets no
-   broadcast from that room. `history` with no `room_id` covers only joined
-   rooms, so no catch-up finds the mention. How does a bot learn of one that
-   it missed? Telegram's Guest Mode delivers such a mention, and lets the bot
+1. **Mentions and reactions outside the bot's rooms.** A webhook bot gets a
+   mention in a public room that it has not joined, through `mentions`, and
+   a reaction there, through `all_public_rooms`
+   ([`ext:push_filters`](../extensions/ext_push_filters.md)). A daemon gets
+   no broadcast from that room. `history` with no `room_id` covers only
+   joined rooms, so no catch-up finds them, such as after a call without
+   `since`. How does a bot learn of what it missed? Telegram's Guest Mode delivers such a mention, and lets the bot
    answer once, with no history.
 2. **Watching without joining.** Can a daemon read every public room
    without joining each one? Joining lists the bot as a member of every
@@ -533,8 +541,9 @@ the recipe is done.
 - **Roles give no permissions.** `roles` are labels
   ([§3.3.4](../PROTOCOL.md#334-roles)). A bot that obeys only some users
   enforces that rule itself. The server still decides what the bot may do.
-- **Rooms that the bot has not joined.** A daemon misses mentions there,
-  and no catch-up finds a missed one ([question 1](#open-questions)).
+- **Rooms that the bot has not joined.** A daemon misses mentions and
+  reactions there, and no catch-up finds a missed one
+  ([question 1](#open-questions)).
 - **No streaming without a connection.** An `append` embed's `write_url`
   comes in the `message` result
   ([§4.8.3](../PROTOCOL.md#483-writes)), and frames in a response get no
