@@ -88,6 +88,10 @@ fixtures, or implementations from it.
 
 ### Changes
 
+- After changing PROTOCOL.md, an extension, or a recipe, run the
+  `protocol-editor` agent (.claude/agents/protocol-editor.md) on the change,
+  if you can start one, and review its edits. It checks the style with fresh
+  eyes, and reports concerns about substance.
 - If a change touches the wire, even one called editorial, add it to HISTORY.md
   in the same PR by following the prompt at the top of that file. If you can
   start a subagent, give the task to a fresh one: pass it the prompt,
