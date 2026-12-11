@@ -648,7 +648,7 @@ class Room {
   description?: string;         // CommonMark: what the room is about
 
   // "rooms" capability
-  parent_room_id?: string;      // marks a thread; fixed once the room is created
+  parent_room_id?: string;      // marks a thread (§4.2.4)
   private?: boolean = false;    // members only (§4.2.4)
   members?: User[];             // only in some frames
   member_count?: number;        // total members, when `members` is truncated
@@ -1058,7 +1058,7 @@ change it.
 | `room_id`        | server   | required                                                                                   |
 | `log_id`         | server   | position of this room record ([§2.1](#21-log_id))                                          |
 | `prev_log_id`    | server   | optional; this room's previous record ([§4.3.1](#431-a-rooms-log))                         |
-| `parent_room_id` | client   | optional; fixed at creation; marks a thread ([§4.2.4](#424-creating-and-editing))          |
+| `parent_room_id` | client   | optional; marks a thread ([§4.2.4](#424-creating-and-editing))                             |
 | `private`        | client   | optional; visible only to members ([§4.2.4](#424-creating-and-editing))                    |
 | `title`          | client   | optional plain string; absent falls back to `room_id`                                      |
 | `description`    | client   | optional CommonMark ([§3.5.2](#352-rendering)): the room's purpose or current state        |
@@ -1348,8 +1348,8 @@ the full list:
 {"id": "s9", "result": {"room_id": "1724803312001"}}
 ```
 
-- Fields that end in `_id` are fixed at creation.
-- A server MAY also fix `private`.
+- A save MUST NOT add or clear `parent_room_id`.
+- A server MAY fix `private`.
 - `parent_room_id` MUST refer to an existing visible room.
 - `private: true` makes the room visible only to its members. A thread that is
   created without `private` takes the value of its parent. Members add other
@@ -1362,6 +1362,16 @@ the full list:
   `room_update` `joined` record before it posts in the room. If the value is
   missing, the client tells the user, and does not use the room.
 - Suggested convention: members of a room may edit it.
+
+A save with a different `parent_room_id` **moves** the thread
+([§4.3.1](#431-a-rooms-log)):
+
+- A move MUST NOT create a cycle of parents.
+- The server MUST NOT move a thread that is private or under a private room,
+  or move a thread under a private room.
+- A server that does not move the thread MUST reject the save.
+- A client that asked for a move checks the thread's `parent_room_id` when the
+  result arrives. If the value did not change, the client tells the user.
 
 ### 4.3 `history`
 
@@ -1442,7 +1452,9 @@ class HistoryResult {           // the records, split by kind
 A record about a message, such as a snapshot or a reaction set, is in each room
 that the message is in just before or just after the record. Room records and
 memberships are in their own room. The earlier history of a moved message stays
-in the source room, and `prev_room_id` points there.
+in the source room, and `prev_room_id` points there. A room record that moves a
+thread ([§4.2.4](#424-creating-and-editing)) is also in both parents. The room
+records of a deleted room leave every log.
 
 A record can point to the previous record for its key:
 
@@ -3289,6 +3301,9 @@ server.
   would have created a public room.
 - The destination of a move is a room that the caller can see
   ([§4.4](#44-edit)). So a move cannot post into a hidden room.
+- Only public threads move, and never into or out of a private room
+  ([§4.2.4](#424-creating-and-editing)). So a move does not change who can see
+  a thread.
 - Others see only the shown status of a user, and `seen` changes only when
   the shown status changes to `offline` ([§4.5.2](#452-delivery)). So the
   connections of a user with a chosen `invisible` stay hidden.
