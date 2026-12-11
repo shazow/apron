@@ -82,7 +82,7 @@ KNOWN = {
     "auth scheme": {"guest", "token", "webauthn", "email", "external"},
     "embed kind": {"upload", "append", "terminal", "iframe", "html"},
     "push kind": {"webpush", "webhook"},
-    "trigger": {"mentions", "private", "replies", "joined", "records", "unread"},
+    "trigger": {"mentions", "private", "replies", "joined", "reactions", "records", "unread"},
 }
 
 # Unknown names a fixture keeps without the prefix on purpose.

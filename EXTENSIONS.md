@@ -48,3 +48,7 @@ Each extension has its own file in [extensions/](extensions/):
   server's external sign-in ([§4.12](PROTOCOL.md#412-external-sign-in)) can go,
   such as "GitHub" and "Google", and lets a client send the user's choice with
   the begin.
+- [`ext:push_filters`](extensions/ext_push_filters.md): Adds filters to a push
+  registration's triggers ([§4.9.2](PROTOCOL.md#492-triggers)), so that a
+  registration selects only the reactions that it needs, also from public
+  rooms that the user has not joined.

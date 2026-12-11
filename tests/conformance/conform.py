@@ -2137,7 +2137,7 @@ async def _(run):
 # §4.9 push, over a client connection: server.push, registration, and triggers. With --webhook, a webhook too
 # (§4.9.4), at a loopback URL that conform.py serves.
 
-TRIGGERS = {"mentions", "private", "replies", "joined", "records", "unread"}
+TRIGGERS = {"mentions", "private", "replies", "joined", "reactions", "records", "unread"}
 STATES = ("on", "failing", "paused", "verifying")
 UNKNOWN_NAME = "ext:conformance-unknown"  # a name that no server defines
 

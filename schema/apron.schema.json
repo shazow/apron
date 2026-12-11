@@ -2183,9 +2183,11 @@
           "$ref": "#/$defs/LogId"
         },
         "first_log_id": {
+          "description": "The oldest record that called the webhook.",
           "$ref": "#/$defs/LogId"
         },
         "last_log_id": {
+          "description": "The newest record that called the webhook.",
           "$ref": "#/$defs/LogId"
         },
         "latest_log_id": {
@@ -2198,7 +2200,7 @@
           "$ref": "#/$defs/LogId"
         },
         "matches": {
-          "description": "Each message that the call carries, with every trigger that it matches (§4.9.4).",
+          "description": "Each message that called the webhook, with every trigger that it matches (§4.9.4).",
           "type": "array",
           "items": {
             "type": "object",
