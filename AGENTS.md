@@ -88,6 +88,17 @@ fixtures, or implementations from it.
 
 ### Changes
 
+- The `protocol-editor` agent writes the text of PROTOCOL.md, extensions,
+  recipes, and their indexes. It is a subagent whose instructions are in
+  [.agents/protocol-editor.md](.agents/protocol-editor.md). Send it each
+  change as a change request: what to change and why, its constraints, and
+  the files. Send text that was written without it for a style pass. If you
+  cannot start a subagent, follow its instructions yourself.
+- Review its edits and the concerns that it reports. Send an edit that you
+  disagree with, or a concern that you act on, back to it as a new change
+  request. The schema, the fixtures, and the front matter stay with you. Do
+  this before the HISTORY.md step, so that its fresh agent judges the final
+  diff.
 - If a change touches the wire, even one called editorial, add it to HISTORY.md
   in the same PR by following the prompt at the top of that file. If you can
   start a subagent, give the task to a fresh one: pass it the prompt,
