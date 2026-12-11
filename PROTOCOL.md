@@ -2702,7 +2702,7 @@ Responses:
   as on a byte-stream transport ([§1](#1-transport--framing)), regardless of
   its `Content-Type`.
 - Servers MUST allow at least two frames in a response, and at least two for
-  each message that the call carries.
+  each record in the call that called the webhook.
 - The server runs the frames in order as the account, up to the number that
   it allows, and does not send results. It refuses each request past that
   number.

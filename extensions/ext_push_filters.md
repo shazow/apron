@@ -49,8 +49,9 @@ class PushFilters {                     // push_register params.ext.push_filters
   ([§1](../PROTOCOL.md#1-transport--framing)). The server does not apply a
   filter that it does not know, or a filter for a trigger that the
   registration does not have.
-- Server policy decides who may use `all_public_rooms`, such as only
-  accounts with the role `bot`.
+- Server policy decides who may use `all_public_rooms`, and on what terms,
+  such as only accounts with the role `bot`, and only together with `emojis`
+  (otherwise each reaction in each public room calls the webhook).
 - Without the extension, clients register `reactions` without filters, and
   pick out the emoji that they want from each call. They do not get
   reactions from rooms that the user has not joined.

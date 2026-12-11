@@ -275,11 +275,21 @@ A webhook bot:
       removes that emoji: the user added it when their set holds it, and
       removed it when their set does not. Compare emoji without U+FE0F
       ([§4.7](../PROTOCOL.md#47-reactions)).
+    - The `push_register` result does not return the filters. So the bot
+      keeps its own copy of them.
     - A filter of 👍 does not match 👍🏽. List each skin tone of the emoji
       that the bot acts on, such as 👍 and 👍🏽, and treat them as one emoji.
     - One call can carry several sets of the same user on one message, such
       as an add and then a remove. Read them in `log_id` order. The newest
       set decides.
+    - A call can lack the message of a reaction set. The server left it out
+      to fit the size limit, or could not read it, or the set called the
+      webhook only through `records`. Then read the message with `history`
+      (step 13).
+    - A `records` bot can look up the message in the records of its earlier
+      calls. Those hold only the messages that were logged after it
+      registered, in rooms that it had joined. For a reaction on an older
+      message, it reads `history`.
     - Without a filter, with several emoji in it, or with `records`, a call
       does not say what changed. Keep the user's last set for each message,
       or act only on what the set holds now, such as a 👍 or 👎 vote.
@@ -381,11 +391,11 @@ A webhook bot:
     - Requests are deduplicated as on a connection
       ([§1.2](../PROTOCOL.md#12-retries-and-deduplication)). So a retried
       call that gets the same response posts once.
-    - Servers run at least two frames for each message that the call
-      carries, such as a reaction and an answer. They refuse the requests
-      past their limit, and report them in the error call. A call of 20
-      messages runs at least 40. The bot's usual limits still apply to each
-      frame.
+    - Servers run at least two frames for each record in the call that
+      called the webhook, such as a reaction and an answer. They refuse the
+      requests past their limit, and report them in the error call. A call
+      of 20 mentions runs at least 40. The bot's usual limits still apply to
+      each frame.
     - Server: also skip lines that hold only whitespace, such as from `\r\n`
       line ends.
 13. A bot that needs more connects back for a short time: for example
@@ -424,6 +434,9 @@ A webhook bot:
     - Remember where the bot last read: the `last_log_id` of the last call,
       or its `latest_log_id` for a thin call, or further after a catch-up. Start
       from the greatest `latest_log_id` of the bot's rooms when it registers.
+    - A snapshot in a call, such as the message of a reaction set, can have
+      a `log_id` past `last_log_id`, when an edit came after the record that
+      called. Remember `last_log_id`, not the greatest `log_id` in the call.
     - `since` is where the previous call with records ended. An error call
       carries no records, and does not move it. When it is absent, or is past
       where the bot last read, read `history` from there
