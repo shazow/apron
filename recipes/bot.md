@@ -272,6 +272,9 @@ A webhook bot:
       removes that emoji: the user added it when their set holds it, and
       removed it when their set does not. Compare emoji without U+FE0F
       ([§4.7](../PROTOCOL.md#47-reactions)).
+    - One call can carry several sets of the same user on one message, such
+      as an add and then a remove. Read them in `log_id` order. The newest
+      set decides.
     - Without a filter, or with several emoji in it, a call does not say what
       changed. Keep the user's last set for each message, or act only on what
       the set holds now, such as a 👍 or 👎 vote.
