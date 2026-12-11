@@ -1,0 +1,51 @@
+# `ext:push_filters`
+
+Adds filters to a push registration's triggers
+([§4.9.2](../PROTOCOL.md#492-triggers)), so that a registration selects only
+the reactions that it needs, also from public rooms that the user has not
+joined.
+
+```jsonc
+// <- the server frame offers the trigger reactions for webhooks, and ext:push_filters
+{
+  "method": "server", "params": {
+    "apron": 11, "capabilities": ["reactions", "ext:push_filters"], "auth": ["token"],
+    "push": {
+      "webhook": {"signature_keys": ["whpk_UGPbZjhyIvQnydGh/Q+Wb1vVexqu0D1rOnceurAF15k="], "triggers": ["mentions", "replies", "private", "reactions"]}
+    }
+  }
+}
+// -> a bot that files an issue for each 🐛, in every public room
+{
+  "method": "push_register", "id": "c40", "params": {
+    "kind": "webhook", "url": "https://bot.example/apron", "triggers": ["reactions"],
+    "ext": {"push_filters": {"reactions": {"emojis": ["🐛"], "all_public_rooms": true}}}
+  }
+}
+// <-
+{"id": "c40", "result": {"endpoint_id": "wh_4f2kQ9xT", "state": "verifying"}}
+```
+
+```ts
+class PushFilters {                     // push_register params.ext.push_filters
+  reactions?: {                         // filters of the trigger reactions
+    emojis?: string[];                  // only changes that add or remove one of these
+    all_public_rooms?: boolean = false; // also reaction sets in public rooms that the user has not joined
+  };
+}
+```
+
+- Each key of `push_filters` is a trigger. Its filters apply only when the
+  registration has that trigger.
+- With `emojis`, the trigger `reactions` matches only a change that adds one
+  of `emojis` to a user's set, or removes one from it.
+- With `all_public_rooms`, the trigger `reactions` also matches in public
+  rooms that the user has not joined.
+- A registration depends on each of its filters. A registration with a
+  filter that the server does not apply, such as one that it does not know,
+  fails with `invalid_params` ([§1](../PROTOCOL.md#1-transport--framing)).
+- Server policy decides who may use `all_public_rooms`, such as only
+  accounts with the role `bot`.
+- Without the extension, clients register `reactions` without filters, and
+  pick out the emoji that they want from each call. They do not get
+  reactions from rooms that the user has not joined.

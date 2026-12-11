@@ -2387,8 +2387,8 @@ push or a webhook call. The result reports how deliveries go:
   - `replies`: new messages whose `reply_to` refers to a message of the user
     ([§3.5.4](#354-references)).
   - `joined`: new messages in rooms that the user joined.
-  - `reactions`: changes to another user's reaction set
-    ([§4.7](#47-reactions)) in rooms that the user joined.
+  - `reactions`: other users' new reaction sets ([§4.7](#47-reactions)) in
+    rooms that the user joined.
   - `records`: every record of the rooms that the user joined: message
     snapshots, reactions, memberships, and room records. It is for a kind
     whose deliveries carry any record, such as `webhook`.
@@ -2654,11 +2654,12 @@ Calls:
   webhook, with only its `room_id` and `latest_log_id`
   ([§4.2.1](#421-listing)). A thin call covers every record that was
   committed before the server first sent it.
-- A `"full"` call that carries a reaction set that called the webhook also
-  carries the user's previous set on that message: a reaction set with only
-  that user, and the `log_id` of the record that set it. The server leaves
-  it out only when the previous set was empty.
-- That call SHOULD also carry the current snapshot of the message.
+- For each reaction set that called the webhook, a `"full"` call also
+  carries the reacting user's previous set on that message. The previous set
+  is a reaction set with only that user, at the `log_id` of the record that
+  set it. The server leaves it out only when it was empty.
+- For each reaction set that called the webhook, a `"full"` call SHOULD also
+  carry the current snapshot of the message.
 - `matches` has an entry for each message that called the webhook. Its
   `triggers` lists every trigger that the message matches, also one that the
   registration did not choose.

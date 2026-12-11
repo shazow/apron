@@ -129,9 +129,9 @@ A webhook bot:
      includes the bot's own records. Every platform that we looked at makes
      the full stream an opt-in.
    - A bot that acts on an emoji, such as one that files an issue for each
-     🐛, registers `reactions`. It calls the webhook when another user
-     changes their reaction set in the bot's rooms. With
-     [`ext:push_filters`](#draft-extension-extpush_filters), the server
+     🐛, registers `reactions`. The server then calls the webhook when
+     another user changes their reaction set in the bot's rooms. With
+     [`ext:push_filters`](../extensions/ext_push_filters.md), the server
      calls only for the emoji that the bot chooses, and can also call for
      public rooms that the bot has not joined.
    - The bot needs no trigger to hear that it joined or left a room. Its own
@@ -277,7 +277,7 @@ A webhook bot:
       as `i-<message_id>`, to act once for each message. Make it from the
       reaction set's `log_id` to act on each change.
 
-    A call after Carol adds 🐛 to Alice's message, next to her 👍:
+    A call after Carol adds 🐛 to her 👍 on Alice's message:
 
     ```jsonc
     {
@@ -310,8 +310,9 @@ A webhook bot:
     }
     ```
 
-    - The set at `1724803400200` called nothing. It is Carol's previous set.
-      The call has no `matches`, because no message called the webhook.
+    - The set at `1724803400200` did not call the webhook. It is Carol's
+      previous set. The call does not carry `matches`, because no message
+      called the webhook.
     - A bot that answers in the response does its work first (step 12).
       Otherwise, answer `202` at once, and do the work after the answer,
       such as with `waitUntil` or a queue.
@@ -522,59 +523,6 @@ the recipe is done.
 | Zulip | Outgoing webhook, or an event queue with long polling | Mentions and DMs; never other bots' messages | Fixed token in the body, never rotated | 10 seconds; 4 tries on a timeout or a failed connection, none on an error status; then "Failure!" in the conversation and a direct message to the owner | `{"content": …}` in the response, which the server posts in the same topic, or the REST API |
 | Teams (Bot Framework) | HTTP POST of Activities | Mentions, unless the install grants permission for all messages; never other bots | JWT from the Bot Connector, checked against its published keys | 15 seconds | Connector REST API |
 | GitHub (not chat) | Webhook | What the webhook subscribes to | HMAC-SHA256 (`X-Hub-Signature-256`); a delivery ID | 10 seconds; no automatic retries; manual redelivery for 3 days | Not applicable |
-
-## Draft extension: `ext:push_filters`
-
-This extension is a draft, and can still change. It adds filters to a push
-registration's triggers ([§4.9.2](../PROTOCOL.md#492-triggers)), so that a
-registration selects only the reactions that it needs, also from public
-rooms that the user has not joined.
-
-```jsonc
-// <- the server frame offers the trigger reactions for webhooks, and ext:push_filters
-{
-  "method": "server", "params": {
-    "apron": 11, "capabilities": ["reactions", "ext:push_filters"], "auth": ["token"],
-    "push": {
-      "webhook": {"signature_keys": ["whpk_UGPbZjhyIvQnydGh/Q+Wb1vVexqu0D1rOnceurAF15k="], "triggers": ["mentions", "replies", "private", "reactions"]}
-    }
-  }
-}
-// -> a bot that files an issue for each 🐛, in every public room
-{
-  "method": "push_register", "id": "c40", "params": {
-    "kind": "webhook", "url": "https://bot.example/apron", "triggers": ["reactions"],
-    "ext": {"push_filters": {"reactions": {"emojis": ["🐛"], "all_public_rooms": true}}}
-  }
-}
-// <-
-{"id": "c40", "result": {"endpoint_id": "wh_4f2kQ9xT", "state": "verifying"}}
-```
-
-```ts
-class PushFilters {                     // push_register params: ext.push_filters
-  reactions?: {                         // filters of the trigger reactions
-    emojis?: string[];                  // only changes that add or remove one of these
-    all_public_rooms?: boolean = false; // also reaction sets in public rooms that the user has not joined
-  };
-}
-```
-
-- Each key of `push_filters` is a trigger. Its filters apply only when the
-  registration has that trigger.
-- With `emojis`, the trigger `reactions` matches only a change that adds one
-  of `emojis` to the user's set, or removes one from it.
-- With `all_public_rooms`, the trigger `reactions` also matches in public
-  rooms that the user has not joined.
-- The server refuses a registration with a filter that it does not apply,
-  such as one that it does not know, as `invalid_params`. So a registration
-  never selects more than its filters allow.
-- Server policy decides who may use `all_public_rooms`, such as only
-  accounts with the role `bot`.
-
-Without the extension, the bot registers `reactions` alone, and picks out the
-emoji that it wants from each call. It gets no reactions from rooms that it
-has not joined.
 
 ## Limits
 
