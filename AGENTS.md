@@ -89,8 +89,9 @@ fixtures, or implementations from it.
 ### Changes
 
 - Send each change to PROTOCOL.md, an extension, or a recipe to the
-  `protocol-editor` agent (.claude/agents/protocol-editor.md), if you can
-  start one: what to change and why, its constraints, and the files. It
+  `protocol-editor` agent, if you can start one: a subagent whose
+  instructions are [.agents/protocol-editor.md](.agents/protocol-editor.md).
+  Send it what to change and why, its constraints, and the files. It
   writes the text, and reports concerns about substance. Review its edits
   and decide those concerns before you commit.
 - If a change touches the wire, even one called editorial, add it to HISTORY.md
