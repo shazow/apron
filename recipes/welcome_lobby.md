@@ -43,6 +43,9 @@ handle.
    - The server logs a guest's joins and leaves of the lobby as memberships
      ([§4.2.2](../PROTOCOL.md#422-membership)), so that moderators see
      newcomers arrive before they post.
+   - The server does not share the lobby with other servers
+     ([Trusted federation](trusted_federation.md)), so that what newcomers
+     post stays on it.
    - Nothing in the lobby refers to a room outside it. The server refuses a
      move into or out of the lobby, and a reply in the lobby to a message
      outside it, with `denied`. A reply in another room can quote a message in
@@ -249,7 +252,8 @@ While the lobby is closed:
 - Each connected guest, also a welcomed one, gets a `~private` notice that
   the lobby is closed. Then it gets an error without `id`, with the code of
   `denied` ([§1.1](../PROTOCOL.md#11-envelope-and-replies)), and the server
-  closes its connection. Clients do not reconnect
+  closes its connection, such as with WebSocket close code 1008 (policy
+  violation). Clients do not reconnect
   automatically after `denied`, so the guest does not try a guest `auth`
   that would fail.
 - Waiting accounts still sign in, see the lobby, and can be welcomed.
@@ -332,6 +336,11 @@ from `room_update`. A client can help in these ways:
   a client that missed the change shows them as the guest's, unless the
   server tells it of the change later, such as when the client lists its
   rooms, or logs new snapshots of them under the account.
+- **Roles show only on current user objects.** Recorded objects, such as a
+  message's `from`, carry no roles ([§3.3.1](../PROTOCOL.md#331-user-objects)).
+  A client that never got a current object of a guest that has left shows its
+  records without the role `guest`. A client that shows the `user_id` beside
+  a name that another user also shows still tells the two apart.
 - **Roles are labels.** `guest`, `waiting` and `welcomed` are only for display
   ([§3.3.4](../PROTOCOL.md#334-roles)). Clients learn which rooms the user
   sees from `room_list` and `room_update`, not from roles.
