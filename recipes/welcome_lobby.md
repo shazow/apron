@@ -36,16 +36,16 @@ handle.
    - Admins, moderators, and bots are never restricted. But a bot acts for
      its owner ([Bots](bot.md)). While its owner waits, the bot does not sign
      in, and the server does not call its webhooks.
-   - The server shows every guest with the role `guest` in its user objects
-     ([§3.3.4](../PROTOCOL.md#334-roles)), as it shows `waiting` and
+   - The server adds the role `guest` to every guest's current user
+     objects ([§3.3.4](../PROTOCOL.md#334-roles)), as it adds `waiting` and
      `welcomed` (step 4). Guests choose their names, so a guest can take a
-     member's name; the role shows that it is a guest (Clients, below).
+     member's name. The role shows that it is a guest (Clients, below).
    - The server logs a guest's joins and leaves of the lobby as memberships
      ([§4.2.2](../PROTOCOL.md#422-membership)), so that moderators see
      newcomers arrive before they post.
    - The server does not share the lobby with other servers
      ([Trusted federation](trusted_federation.md)), so that what newcomers
-     post stays on it.
+     post stays on the server.
    - Nothing in the lobby refers to a room outside it. The server refuses a
      move into or out of the lobby, and a reply in the lobby to a message
      outside it, with `denied`. A reply in another room can quote a message in
@@ -65,16 +65,17 @@ handle.
    an account that is still restricted
    ([§3.2](../PROTOCOL.md#32-authentication)). Examples are a passkey
    registration, a new email address or external identity, and a guest who
-   adds one of these before anyone welcomes it. As in step 6, the guest becomes
-   the account, and loses the role `guest`. The account lasts across connections, for
-   as long as the server keeps idle accounts, so that someone can welcome it
-   later. A server can remove a waiting account that only spams, and its
-   records. It then sends a `user` notification whose `new` is `{}`
+   adds one of these before anyone welcomes it. As in step 6, the guest
+   becomes the account, and loses the role `guest`. The account lasts across
+   connections, for as long as the server keeps idle accounts, so that
+   someone can welcome it later. A server can remove a waiting account that
+   only spams, and its records. It then sends a `user` notification whose `new` is `{}`
    ([§3.3.3](../PROTOCOL.md#333-changes)). The server adds the role `waiting`
    to the account's user objects ([§3.3.4](../PROTOCOL.md#334-roles)). The
    server derives `guest`, `waiting`, and `welcomed` (step 6) from the
    user's state, and does not store them. No command, invite, or
-   configuration grants any of these roles. An account from an invite, such as an invite token
+   configuration grants any of these roles. An account from an invite, such
+   as an invite token
    ([Appendix B.3](../PROTOCOL.md#b3-an-invite-token-signs-up-several-people)),
    is a member at once.
 5. **An admin or moderator runs `/welcome`** ([§4.1](../PROTOCOL.md#41-command)).
@@ -103,14 +104,15 @@ handle.
    external identity ([§4.12](../PROTOCOL.md#412-external-sign-in)), the
    guest becomes a member account, not a waiting one. The account is the
    guest, so what the guest posted is the account's. Its user objects lose
-   the roles `guest` and `welcomed`. A server can keep the guest's `user_id`
-   for the account. Or it can give the account a new `user_id` and send
-   `user` with `new` and `old` ([§3.3.3](../PROTOCOL.md#333-changes)) to the
-   users who share a room with it and to its own connections, so that
-   clients show the guest's records as the account's. The account keeps the
-   guest's rooms, and joins the room where members start (step 8). A guest
-   that signs in to an existing account instead leaves, as §3.3.3 says, and
-   the server sends no `old`.
+   the roles `guest` and `welcomed`. The server can keep the guest's
+   `user_id` for the account, or give the account a new `user_id`. With a
+   new `user_id`, it sends a `user` notification with `new` and `old`
+   ([§3.3.3](../PROTOCOL.md#333-changes)) to the users who share a room with
+   the account and to the account's own connections. Clients then treat the
+   guest's records as the account's. The account keeps the guest's rooms,
+   and joins the room where members start (step 8). When a guest signs in to
+   an existing account instead, the server announces that the guest left,
+   and does not send `old` (§3.3.3).
 7. **A waiting account becomes a member at once.** The server stores the
    change. It sends `user` notifications whose `roles` no longer hold
    `waiting`, and a new `server` frame if the description changes.
@@ -252,10 +254,9 @@ While the lobby is closed:
 - Each connected guest, also a welcomed one, gets a `~private` notice that
   the lobby is closed. Then it gets an error without `id`, with the code of
   `denied` ([§1.1](../PROTOCOL.md#11-envelope-and-replies)), and the server
-  closes its connection, such as with WebSocket close code 1008 (policy
-  violation). Clients do not reconnect
-  automatically after `denied`, so the guest does not try a guest `auth`
-  that would fail.
+  closes its connection, for example with WebSocket close code 1008 (policy
+  violation). Clients do not reconnect automatically after `denied`, so the
+  guest does not try a guest `auth` that would fail.
 - Waiting accounts still sign in, see the lobby, and can be welcomed.
 - Members still see the lobby.
 
@@ -314,9 +315,10 @@ from `room_update`. A client can help in these ways:
   Then `/welcome` as a reply works.
 - The client shows roles as badges ([§3.3.4](../PROTOCOL.md#334-roles)).
   Then moderators see who is `waiting` or `welcomed`.
-- The client shows the role `guest` with the other roles, so a guest that
-  takes a member's name does not pass for the member (step 2). The client
-  treats records under an `old` `user_id` as the account's (step 6).
+- The client shows the role `guest` like any other role. Then a guest that
+  takes a member's name does not pass for the member (step 2).
+- After a `user` notification with `old`, the client treats the records of
+  `old.user_id` as those of `new.user_id` (step 6).
 - The client offers a restricted guest a way to add a passkey, an email
   address, or an external identity to its account.
 - The client lists its rooms again after a join that it did not ask for, or
@@ -330,20 +332,22 @@ from `room_update`. A client can help in these ways:
   welcome, and comes back as a new guest. A welcomed guest who signs in to an
   existing account signs in as that account, which stays as it is: a waiting
   account still waits.
-- **A renamed guest's records keep the guest's `user_id`.** A server that
-  gives the account a new `user_id` (step 6) sends `old` live. Logged
-  records keep the old `user_id` ([§3.3.3](../PROTOCOL.md#333-changes)), so
-  a client that missed the change shows them as the guest's, unless the
-  server tells it of the change later, such as when the client lists its
-  rooms, or logs new snapshots of them under the account.
-- **Roles show only on current user objects.** Recorded objects, such as a
-  message's `from`, carry no roles ([§3.3.1](../PROTOCOL.md#331-user-objects)).
-  A client that never got a current object of a guest that has left shows its
-  records without the role `guest`. A client that shows the `user_id` beside
-  a name that another user also shows still tells the two apart.
-- **Roles are labels.** `guest`, `waiting` and `welcomed` are only for display
-  ([§3.3.4](../PROTOCOL.md#334-roles)). Clients learn which rooms the user
-  sees from `room_list` and `room_update`, not from roles.
+- **Logged records keep the guest's `user_id`.** A server that gives the
+  account a new `user_id` (step 6) sends `old` only when it makes the
+  change. Logged records keep the old `user_id`
+  ([§3.3.3](../PROTOCOL.md#333-changes)). A client that misses that `user`
+  notification shows the records as the guest's. It shows them as the
+  account's only if the server tells it of the change later, such as when
+  the client lists its rooms, or if the server logs new snapshots of the
+  records under the account.
+- **Roles come from current user objects.** A recorded object, such as a
+  message's `from`, may also carry roles from the time of the record
+  ([§3.3.1](../PROTOCOL.md#331-user-objects)). So a client that never got a
+  current object of a guest that has left may show the guest's records
+  without the role `guest`.
+- **Roles are labels.** `guest`, `waiting`, and `welcomed` are only for
+  display ([§3.3.4](../PROTOCOL.md#334-roles)). Clients learn which rooms
+  the user sees from `room_list` and `room_update`, not from roles.
 - **No signal for the lobby.** No capability or `ext` key says that a server
   has a lobby, which room it is, or whether it is open. Members learn that
   the lobby is public only from its title or description.
