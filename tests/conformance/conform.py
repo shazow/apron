@@ -1242,10 +1242,19 @@ async def _(run):
         log_ids = [int(r["log_id"]) for r in page.get(key, [])]
         must(log_ids == sorted(log_ids), f"{key} are not in ascending log_id: {shown(log_ids)}")
     if run.message:
-        messages = page.get("messages", [])
-        must(any(m.get("message_id") == run.message["message_id"] for m in messages),
-             f"the newest page lacks recent message {run.message['message_id']}: it has {len(messages)} messages, "
-             f"log_ids {page.get('first_log_id')} to {page.get('last_log_id')}, more {shown(page.get('more'))}")
+        # Other records, such as the memberships of the guests that earlier checks connected (§4.2.2), can push the
+        # message off the newest page: page back through the log (`before` is inclusive) until it shows.
+        target, pages, newest = run.message["message_id"], 0, page
+        while not any(m.get("message_id") == target for m in page.get("messages", [])):
+            first = page.get("first_log_id")
+            must(page.get("more") is True and isinstance(first, str) and first.isdigit() and pages < 20,
+                 f"history lacks recent message {target}: the newest page has {len(newest.get('messages', []))} "
+                 f"messages, log_ids {newest.get('first_log_id')} to {newest.get('last_log_id')}, "
+                 f"more {shown(newest.get('more'))}; {pages} older pages searched")
+            params = {"before": str(int(first) - 1)}
+            if run.room:
+                params["room_id"] = run.room
+            page, pages = await conn.call("history", params), pages + 1
 
 
 @check("history.shape.all-rooms", "4.3", "history without room_id pages every room the connection receives, or is error/unsupported",
