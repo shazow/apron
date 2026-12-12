@@ -36,10 +36,10 @@ handle.
    - Admins, moderators, and bots are never restricted. But a bot acts for
      its owner ([Bots](bot.md)). While its owner waits, the bot does not sign
      in, and the server does not call its webhooks.
-   - The server gives every guest a `user_id` such as `guest_<n>`
-     ([§3.2](../PROTOCOL.md#32-authentication)), whatever the guest asks
-     for, and gives no account such an id. So clients can tell guests apart
-     (Clients, below).
+   - The server shows every guest with the role `guest` in its user objects
+     ([§3.3.4](../PROTOCOL.md#334-roles)), as it shows `waiting` and
+     `welcomed` (step 4). Guests choose their names, so a guest can take a
+     member's name; the role shows that it is a guest (Clients, below).
    - The server logs a guest's joins and leaves of the lobby as memberships
      ([§4.2.2](../PROTOCOL.md#422-membership)), so that moderators see
      newcomers arrive before they post.
@@ -62,16 +62,16 @@ handle.
    an account that is still restricted
    ([§3.2](../PROTOCOL.md#32-authentication)). Examples are a passkey
    registration, a new email address or external identity, and a guest who
-   adds one of these before anyone welcomes it. As in step 6, the account is a
-   new user, and the guest leaves. The account lasts across connections, for
+   adds one of these before anyone welcomes it. As in step 6, the guest becomes
+   the account, and loses the role `guest`. The account lasts across connections, for
    as long as the server keeps idle accounts, so that someone can welcome it
    later. A server can remove a waiting account that only spams, and its
    records. It then sends a `user` notification whose `new` is `{}`
    ([§3.3.3](../PROTOCOL.md#333-changes)). The server adds the role `waiting`
    to the account's user objects ([§3.3.4](../PROTOCOL.md#334-roles)). The
-   server derives `waiting`, and `welcomed` (step 6), from the user's state,
-   and does not store them. No command, invite, or configuration grants
-   either role. An account from an invite, such as an invite token
+   server derives `guest`, `waiting`, and `welcomed` (step 6) from the
+   user's state, and does not store them. No command, invite, or
+   configuration grants any of these roles. An account from an invite, such as an invite token
    ([Appendix B.3](../PROTOCOL.md#b3-an-invite-token-signs-up-several-people)),
    is a member at once.
 5. **An admin or moderator runs `/welcome`** ([§4.1](../PROTOCOL.md#41-command)).
@@ -98,13 +98,16 @@ handle.
    When it adds a passkey ([§4.10](../PROTOCOL.md#410-webauthn-authentication)),
    an email address ([§4.11](../PROTOCOL.md#411-email-sign-in)), or an
    external identity ([§4.12](../PROTOCOL.md#412-external-sign-in)), the
-   guest becomes a member account, not a waiting one. The server gives the
-   account a new `user_id` that is not a guest's, so that nobody takes the
-   account for a guest. As when a guest signs in to an existing account
-   ([§3.3.3](../PROTOCOL.md#333-changes)), the server announces that the guest
-   left, and sends no `old`. The account joins the guest's rooms as a new
-   user, and the room where members start (step 8). What the guest posted
-   stays the guest's.
+   guest becomes a member account, not a waiting one. The account is the
+   guest, so what the guest posted is the account's. Its user objects lose
+   the roles `guest` and `welcomed`. A server can keep the guest's `user_id`
+   for the account. Or it can give the account a new `user_id` and send
+   `user` with `new` and `old` ([§3.3.3](../PROTOCOL.md#333-changes)) to the
+   users who share a room with it and to its own connections, so that
+   clients show the guest's records as the account's. The account keeps the
+   guest's rooms, and joins the room where members start (step 8). A guest
+   that signs in to an existing account instead leaves, as §3.3.3 says, and
+   the server sends no `old`.
 7. **A waiting account becomes a member at once.** The server stores the
    change. It sends `user` notifications whose `roles` no longer hold
    `waiting`, and a new `server` frame if the description changes.
@@ -307,9 +310,9 @@ from `room_update`. A client can help in these ways:
   Then `/welcome` as a reply works.
 - The client shows roles as badges ([§3.3.4](../PROTOCOL.md#334-roles)).
   Then moderators see who is `waiting` or `welcomed`.
-- The client shows a guest's `user_id` beside its name, such as
-  "Robin (guest_2)". Guests choose their names, so a guest can take a
-  member's name. The `user_id` shows that it is a guest (step 2).
+- The client shows the role `guest` with the other roles, so a guest that
+  takes a member's name does not pass for the member (step 2). The client
+  treats records under an `old` `user_id` as the account's (step 6).
 - The client offers a restricted guest a way to add a passkey, an email
   address, or an external identity to its account.
 - The client lists its rooms again after a join that it did not ask for, or
@@ -323,11 +326,13 @@ from `room_update`. A client can help in these ways:
   welcome, and comes back as a new guest. A welcomed guest who signs in to an
   existing account signs in as that account, which stays as it is: a waiting
   account still waits.
-- **A new account starts without the guest's history.** What the guest posted
-  stays the guest's, and the account cannot edit it. Linking the two with
-  `old` would show it as the account's only to clients that saw the change
-  live, since logged records keep the old `user_id`.
-- **Roles are labels.** `waiting` and `welcomed` are only for display
+- **A renamed guest's records keep the guest's `user_id`.** A server that
+  gives the account a new `user_id` (step 6) sends `old` live. Logged
+  records keep the old `user_id` ([§3.3.3](../PROTOCOL.md#333-changes)), so
+  a client that missed the change shows them as the guest's, unless the
+  server tells it of the change later, such as when the client lists its
+  rooms, or logs new snapshots of them under the account.
+- **Roles are labels.** `guest`, `waiting` and `welcomed` are only for display
   ([§3.3.4](../PROTOCOL.md#334-roles)). Clients learn which rooms the user
   sees from `room_list` and `room_update`, not from roles.
 - **No signal for the lobby.** No capability or `ext` key says that a server
