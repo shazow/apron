@@ -50,7 +50,7 @@ Overall, AI was used quite heavily but not uniformly: PROTOCOL.md was scrutinize
 
 ## Apron is too new, too few users, too much protocol churn!?
 
-The core protocol and most of the extended capabilities have been stable since v4 (the first few weeks of iteration!), almost all the changes since then have been additive or focused on future-proofing more advanced capabilities (like v11 changed the push registration layout to add support for webhooks, and removed a mode nobody was using). We could squash the protocol's history for the sake of appearing more stable or mature, but I'd rather embrace being open about how we've improved needs over time and what we've tried in the past.
+The core protocol and most of the extended capabilities have been stable since v4 (the first few weeks of iteration!), almost all the changes since then have been additive or focused on future-proofing more advanced capabilities (like v11 changed the push registration layout to add support for webhooks, and removed a mode nobody was using). We could squash the protocol's history for the sake of appearing more stable or mature, but I'd rather embrace being open about how we've improved over time and what we've tried in the past.
 
 If you need a protocol that is old and has many users, XMPP and Matrix are great options! But they come with great costs, too.
 
