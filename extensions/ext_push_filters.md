@@ -15,11 +15,11 @@ joined.
     }
   }
 }
-// -> a bot that files an issue for each 🐛, in every public room
+// -> a bot that publishes each 📣, and asks the author for consent on its own reply
 {
   "method": "push_register", "id": "c40", "params": {
     "kind": "webhook", "url": "https://bot.example/apron", "triggers": ["reactions"],
-    "ext": {"push_filters": {"reactions": {"emojis": ["🐛"], "all_public_rooms": true}}}
+    "ext": {"push_filters": {"reactions": {"emojis": ["📣"], "emojis_on_mine": ["👍", "👎", "🥷"], "all_public_rooms": true}}}
   }
 }
 // <-
@@ -29,16 +29,22 @@ joined.
 ```ts
 class PushFilters {                     // push_register params.ext.push_filters
   reactions?: {                         // filters of the trigger reactions
-    emojis?: string[];                  // only changes that add or remove one of these
+    emojis?: string[];                  // changes on any message that add or remove one of these
+    emojis_on_mine?: string[];          // changes on the user's own messages that add or remove one of these
     all_public_rooms?: boolean = false; // also reaction sets in public rooms that the user has not joined
   };
 }
 ```
 
 - Each key of `push_filters` is a trigger.
-- With `emojis`, the trigger `reactions` matches only a change that adds one
-  of `emojis` to a user's set, or removes one from it.
-- A registration with an empty `emojis` fails with `invalid_params`.
+- With `emojis`, `emojis_on_mine`, or both, the trigger `reactions` matches
+  only a change that either of them selects:
+  - `emojis` selects a change that adds one of `emojis` to a user's set, or
+    removes one from it, on any message.
+  - `emojis_on_mine` selects a change that adds one of `emojis_on_mine` to a
+    user's set, or removes one from it, on a message of the user.
+- A registration with an empty `emojis` or `emojis_on_mine` fails with
+  `invalid_params`.
 - With `all_public_rooms`, the trigger `reactions` also matches in public
   rooms that the user has not joined. A public room is a room that the user
   can see without joining it
@@ -52,7 +58,8 @@ class PushFilters {                     // push_register params.ext.push_filters
   ([§4.9.2](../PROTOCOL.md#492-triggers)).
 - Server policy decides who may use `all_public_rooms`, and on what terms,
   such as only accounts with the role `bot`, and only together with `emojis`
-  (otherwise each reaction in each public room calls the webhook).
+  or `emojis_on_mine` (otherwise each reaction in each public room calls the
+  webhook).
 - Without the extension, clients register `reactions` without filters, and
-  pick out the emoji that they want from each call. They do not get
-  reactions from rooms that the user has not joined.
+  pick out from each call the emoji and the messages that they want. They do
+  not get reactions from rooms that the user has not joined.
