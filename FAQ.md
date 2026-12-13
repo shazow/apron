@@ -48,6 +48,14 @@ The PROTOCOL.md was carefully researched and iterated based on a design I've bee
 
 Overall, AI was used quite heavily but not uniformly: PROTOCOL.md was scrutinized carefully line-by-line across almost 200 sessions, the user-facing copy (like this document) is meat-written, the reference implementations are a mix of being fully autocoded across many iterative prompt sessions and reviewed. I was able to get the bulk of the initial public release done over a few intense weeks of iteration.
 
+## Apron is too new, too few users, too much protocol churn!?
+
+The core protocol and most of the extended capabilities have been stable since v4 (the first few weeks of iteration!), almost all the changes since then have been additive or focused on future-proofing more advanced capabilities (like v11 changed the push registration layout to add support for webhooks, and removed a mode nobody was using). We could squash the protocol's history for the sake of appearing more stable or mature, but I'd rather embrace being open about how we've improved needs over time and what we've tried in the past.
+
+If you need a protocol that is old and has many users, XMPP and Matrix are great options! But they come with great costs, too.
+
+Apron is designed to be useful for you right now regardless if anyone else is using it. If you're building a custom chat experience that works with many clients, Apron has gone through the pain of finding the edge cases of what works best for the least amount of effort. The Apron Chat Protocol is made to be perfect for 80% of chat use cases (self-hosted group chat that is easy to customize), if you're in that bucket then I'd think twice before reaching for something too generalized that comes with a lot more baggage.
+
 ## Is Apron a business?
 
 No, it's a permissively licensed protocol (CC0) and reference implementations (MIT). You can make a business on it if you want! I have no plans for it right now, but I'd like to use it more and more in various projects over the coming years, so who knows. It's intended to be an evergreen public good that anyone can use when it makes sense.
