@@ -54,7 +54,7 @@ First, an unsolicited testimonial from [a happy Apron user](https://github.com/x
 
 > Apron fit into my stack despite its age and churn because it's small and even if the author abandons it (not that I anticipate this!) what I have could be maintained indefinitely and I am still better off than if I invented it all myself (which is the alternative, having already exhausted my patience with the older/more established protocols/stacks).
 
-The core protocol and most of the extended capabilities have been stable since v4 (the first few weeks of iteration!), almost all the changes since then have been additive or focused on future-proofing more advanced capabilities (like v11 changed the push registration layout to add support for webhooks, and removed a mode nobody was using). We could squash the protocol's history for the sake of appearing more stable or mature, but I'd rather embrace being open about how we've improved over time and what we've tried in the past.
+If I may be defensive for a moment and set the record straight: The core protocol and most of the extended capabilities have been stable since v4 (the first few weeks of iteration!), almost all the changes since then have been additive or focused on future-proofing more advanced capabilities (like v11 changed the push registration layout to add support for webhooks, and removed a mode nobody was using). We could squash the protocol's history for the sake of appearing more stable or mature, but I'd rather embrace being open about how we've improved over time and what we've tried in the past.
 
 If you need a protocol that is old and has many users, XMPP and Matrix are great options! But they come with great costs, too.
 
