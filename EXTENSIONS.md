@@ -52,3 +52,9 @@ Each extension has its own file in [extensions/](extensions/):
   registration's triggers ([§4.9.2](PROTOCOL.md#492-triggers)), so that a
   registration selects only the reactions that it needs, also from public
   rooms that the user has not joined.
+- [`ext:suggest_reactions`](extensions/ext_suggest_reactions.md): Lets the
+  sender of a message suggest reactions to it, so that a reader can answer
+  with one tap.
+- [`ext:text_reactions`](extensions/ext_text_reactions.md): Adds text
+  reactions: short labels, such as `[Accept]`, that clients show as text in
+  place of an emoji.
