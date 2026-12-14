@@ -55,3 +55,6 @@ Each extension has its own file in [extensions/](extensions/):
 - [`ext:suggest_reactions`](extensions/ext_suggest_reactions.md): Lets the
   sender of a message suggest reactions to it, so that a reader can answer
   with one tap.
+- [`ext:text_reactions`](extensions/ext_text_reactions.md): Adds text
+  reactions: short labels, such as `<Accept>`, that clients show as text in
+  place of an emoji.
