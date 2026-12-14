@@ -35,8 +35,10 @@ class SuggestReactions {                 // message.ext.suggest_reactions
 ```
 
 - Each entry of `emojis` is a reaction entry, and clients compare entries as
-  [§4.7](../PROTOCOL.md#47-reactions) says. Clients ignore an entry that is
-  not a string.
+  [§4.7](../PROTOCOL.md#47-reactions) says.
+- Clients do not offer the suggestions if `emojis` is absent or is not an
+  array. They ignore an entry that is not a string.
+- Clients offer each entry once, in its first place in `emojis`.
 - `scope` defines who is offered the suggestions:
   - `"all"` offers them to every user.
   - `"mentioned"` offers them only to the users in the message's current
@@ -48,8 +50,14 @@ class SuggestReactions {                 // message.ext.suggest_reactions
   counts reactions as answers, such as a bot, checks the `from` of each
   reaction itself. (Otherwise any user could answer for a mentioned user.)
 - Each value of `labels` is a short plain text that says what reacting with
-  its entry means, such as "Publish without my name". Clients match its keys
-  to entries as they compare entries.
+  its entry means, such as "Publish without my name".
+- A label's entry is the entry of `emojis` that is the same entry as the
+  label's property name. Clients ignore a label that has no entry in
+  `emojis`.
+- Clients ignore `labels` if it is not an object. They ignore a label whose
+  value is not a string.
+- Senders MUST NOT give two labels for the same entry. If a message does,
+  clients MAY use any one of them.
 - For a user who is offered the suggestions:
   - Clients show each suggested entry that no user has reacted with as a
     reaction with a count of 0. They show it apart from the reactions that

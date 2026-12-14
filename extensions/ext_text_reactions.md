@@ -25,15 +25,18 @@ of an emoji.
 - A text reaction is a reaction entry ([§4.7](../PROTOCOL.md#47-reactions))
   that is `[`, a text, and `]`.
 - The text is not empty. It does not contain `[`, `]`, or control
-  characters, and does not start or end with whitespace.
+  characters (Unicode general category Cc), and does not start or end with
+  whitespace.
+- An entry that does not follow these rules is not a text reaction. Clients
+  treat it as any other key ([§4.7](../PROTOCOL.md#47-reactions)).
 - Clients show a text reaction as its text, without the brackets, in place of
   an emoji.
 - Clients show the text on one line, as plain text: they don't render
   markdown, custom emoji, mentions, or links in it. They collapse each run of
   whitespace to one space.
-- Clients ignore bidirectional overrides in the text, as in other strings
-  that users write ([§3.5.2](../PROTOCOL.md#352-rendering)).
-- Clients MAY cut a long text with an ellipsis, and show the whole entry in
+- Clients show the text as [§3.5.2](../PROTOCOL.md#352-rendering) says for
+  strings that users write.
+- Clients MAY cut a long text with an ellipsis, and show the whole text in
   its hover text.
 - Clients compare text reactions as other entries, brackets and case
   included ([§4.7](../PROTOCOL.md#47-reactions)). So `[Accept]` and
