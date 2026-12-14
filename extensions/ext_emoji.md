@@ -70,7 +70,7 @@ class Emoji {                   // catalog[":name:"]
 
 - A `reactions` entry ([§4.7](../PROTOCOL.md#47-reactions)) that is a key refers to
   that custom emoji.
-- An entry of the form `<text>` is a text reaction
+- An entry of the form `[text]` is a text reaction
   ([`ext:text_reactions`](ext_text_reactions.md)).
 - The server MAY refuse a key that the catalog does not have. It MUST accept
   such a key when the user's current set on that message already has it (a
