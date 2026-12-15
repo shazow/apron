@@ -1,5 +1,7 @@
 # `ext:text_reactions`
 
+**Status**: Under consideration. Discussion and comments appreciated.
+
 Adds text reactions: short labels, such as `[Accept]`, that clients show as
 text in place of an emoji.
 
