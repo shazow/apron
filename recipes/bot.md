@@ -19,7 +19,24 @@ Cloud Run service. It suits a bot that answers now and then, and it costs
 nothing while it waits. A bot that posts on its own schedule, such as a
 deploy hook or a cron job
 ([Appendix B.2](../PROTOCOL.md#b2-a-bot-connects-posts-once-and-disconnects)),
-works like a webhook bot that something other than the server starts.
+works like a webhook bot that something other than the server starts. It
+connects only when it has something to post, such as a digest or the new
+items of an RSS feed.
+
+Don't start a bot on a timer to look for changes, such as by reading
+`history` every few minutes. Each run costs a sign-in and `history` reads,
+meets rate limits, and still answers late. Let the server's calls and
+people's actions start the bot instead:
+
+- Register the triggers for what the bot acts on (step 8), such as
+  `reactions` with [`ext:push_filters`](../extensions/ext_push_filters.md),
+  or `records` for edits and deletes.
+- When something that the bot made can go stale, such as after an edit to a
+  message that it acted on, let a person refresh it with an action. The
+  action can be a command in a mention of the bot, or removing a reaction
+  and adding it again. A bot that publishes the messages that people react
+  to in an RSS feed works this way.
+- Catch up (step 14) when a call comes, not on a timer.
 
 ## How it works
 
