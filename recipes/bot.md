@@ -23,7 +23,7 @@ works like a webhook bot that something other than the server starts. It
 connects only when it has something to post, such as a digest or the new
 items of an RSS feed.
 
-Don't start a bot on a timer to look for changes, such as by reading
+Avoid starting a bot on a timer to look for changes, such as by reading
 `history` every few minutes. Each run costs a sign-in and `history` reads,
 meets rate limits, and still answers late. Let the server's calls and
 people's actions start the bot instead:
