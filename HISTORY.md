@@ -98,6 +98,7 @@ PROTOCOL.md's front matter (`version`, `updated`) matches it.
 
 - **Push registrations report their state:** Servers return `state` in every `push_register` result, such as `"failing"`, and can add `reason`, so that clients can show the user why pushes fail. [§4.9.1](PROTOCOL.md#491-registration) ([#143](https://github.com/shazow/apron/pull/143))
 - **Push endpoints are checked at each connection:** Servers check that a push `url` has an external address at each connection, and do not follow redirects, so that a `url` cannot later lead into the server's network. [§4.9.1](PROTOCOL.md#491-registration), [§5.5](PROTOCOL.md#55-network-privacy-and-server-requests) ([#143](https://github.com/shazow/apron/pull/143))
+- **Request `id`s can be derived:** Clients such as bots can derive a request `id` from the operation, such as `reply-<message_id>`, instead of choosing a random one, so that servers can deduplicate a resend after a crash as a retry. Clients still use a new `id` for each new operation, also after a reconnect or restart. [§2.4](PROTOCOL.md#24-opaque-ids), [§1.2](PROTOCOL.md#12-retries-and-deduplication) ([#159](https://github.com/shazow/apron/pull/159))
 - **Byte streams skip empty lines:** Clients and servers on a byte-stream transport, such as TCP or stdio, skip empty lines, so that a stray newline does not cause an error. [§1](PROTOCOL.md#1-transport--framing) ([#143](https://github.com/shazow/apron/pull/143))
 
 ### Clarified

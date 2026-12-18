@@ -228,8 +228,9 @@ act.
 ### 1.2 Retries and deduplication
 
 A retry SHOULD keep the same `id`, `method`, and `params`, also across
-reconnects. A new operation MUST use a new `id`. Changing the params makes a new
-operation. Deduplication ignores the order of object keys.
+reconnects. A new operation MUST use a new `id`, also after a reconnect or
+restart. Changing the params makes a new operation. Deduplication ignores the
+order of object keys.
 
 Servers SHOULD deduplicate by `(user_id, id)`, using the authenticated
 `user_id`:
@@ -304,8 +305,9 @@ other records, each with its own key:
 - Any string. The side that creates the ID chooses it.
 - `room_id` and `user_id` are server-assigned. They MUST NOT be empty, or
   contain whitespace or control characters.
-- Request `id`s SHOULD be random. They identify operations, not log
-  positions.
+- Clients can derive a request `id` from the operation, such as
+  `reply-<message_id>`, rather than choose a random one, so that a resend
+  after a crash is a retry ([§1.2](#12-retries-and-deduplication)).
 
 ---
 
@@ -2563,7 +2565,7 @@ An error call, after a response in which two requests failed:
     "you": {"user_id": "bot_ada", "name": "Ada's bot", "roles": ["bot"]},
     "errors": [
       {"id": "x1", "error": {"code": -32001, "message": "room_set: not allowed with a webhook token"}},
-      {"id": "a-1724803200077", "error": {"code": -32002, "message": "Posting limit reached", "data": {"retry_after": 40}}}
+      {"id": "reply-1724803200077", "error": {"code": -32002, "message": "Posting limit reached", "data": {"retry_after": 40}}}
     ]
   }
 }
@@ -3581,13 +3583,13 @@ connection, and the server returns the original result rather than posting twice
 ```jsonc
 // -> both at once, before server arrives
 {"method": "auth", "id": "c1", "params": {"scheme": "token", "token": "...", "agent": "deploy-hook/1.0"}}
-{"method": "message", "id": "deploy-7f3a", "params": {"room_id": "ops", "body": {"text": "Deployed v1.4.2"}}}
+{"method": "message", "id": "deploy-v1.4.2", "params": {"room_id": "ops", "body": {"text": "Deployed v1.4.2"}}}
 // <-
 {"method": "server", "params": {"apron": 11, "capabilities": ["rooms"], "auth": ["token"]}}
 // <-
 {"id": "c1", "result": {"you": {"user_id": "deploy-bot", "name": "Deploy"}}}
 // <- then the bot closes the connection
-{"id": "deploy-7f3a", "result": {"message_id": "1724803200042"}}
+{"id": "deploy-v1.4.2", "result": {"message_id": "1724803200042"}}
 ```
 
 ### B.3 An invite token signs up several people

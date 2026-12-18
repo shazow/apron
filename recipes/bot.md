@@ -76,7 +76,7 @@ Every bot:
 3. The bot answers in the room where it was asked, with `reply_to` where it
    fits.
    - Make the request `id` from the message that the bot answers, such as
-     `a-<message_id>`. The server deduplicates requests by `user_id` and
+     `reply-<message_id>`. The server deduplicates requests by `user_id` and
      `id` ([§1.2](../PROTOCOL.md#12-retries-and-deduplication)). So a retry
      posts once, even from a bot with no state.
    - React at once to a new message that is meant for the bot, such as with
@@ -352,7 +352,7 @@ A webhook bot:
       or act only on what the set holds now, such as a 👍 or 👎 vote.
       `records` also carries the bot's own sets. Skip them.
     - Make the request `id` of an action on a reaction from the message, such
-      as `i-<message_id>`, to act once for each message. Make it from the
+      as `issue-<message_id>`, to act once for each message. Make it from the
       reaction set's `log_id` to act on each change.
 
     A call to a bot that filters for 🐛, after Carol adds 🐛 to her 👍 on
@@ -397,8 +397,8 @@ A webhook bot:
     HTTP/1.1 200 OK
     Content-Type: application/jsonl
 
-    {"method": "reactions", "id": "r-1724803200042", "params": {"message_id": "1724803200042", "emojis": ["👀"]}}
-    {"method": "message", "id": "a-1724803200042", "params": {"room_id": "general", "reply_to": {"message_id": "1724803200042"}, "body": {"text": "Rain tomorrow, 14°C."}}}
+    {"method": "reactions", "id": "react-1724803200042", "params": {"message_id": "1724803200042", "emojis": ["👀"]}}
+    {"method": "message", "id": "reply-1724803200042", "params": {"room_id": "general", "reply_to": {"message_id": "1724803200042"}, "body": {"text": "Rain tomorrow, 14°C."}}}
     ```
 
     - It saves a connection, and the server's wait bounds what it costs the
