@@ -33,7 +33,8 @@ webhook calls and people's actions start the bot:
   the bot, or removes a reaction and adds it again.
 - For example, a bot that publishes each message with a 📣 to an RSS feed
   updates the message's item when a person adds 📣 again. It derives the
-  request `id` of what it posts then from the reaction set's `log_id`
+  request `id` of what it posts then from the action and the reaction set's
+  `log_id`, such as `rss-<log_id>`
   ([Acting on reactions](#acting-on-reactions)), so that the server does not
   drop it as a retry.
 - Catch up (step 14) when a call shows that the bot missed one, not on a
@@ -76,7 +77,7 @@ Every bot:
      that it answers, such as `reply-<message_id>`. A 👀 on the same message
      needs another `id`, such as `react-<message_id>`. The server
      deduplicates requests by `user_id` and `id`, and refuses an `id` used
-     again with other params
+     again with another method or other params
      ([§1.2](../PROTOCOL.md#12-retries-and-deduplication)). So a retry posts
      once, even from a bot with no state.
    - React at once to a new message that is meant for the bot, such as with
@@ -144,11 +145,13 @@ A webhook bot:
      that it supports as `invalid_params`.
    - Without `triggers`, a server uses its defaults, which for a webhook are
      usually `mentions`, `replies`, and `private`.
+   - `mute` and `dnd` don't apply to a webhook. A bot that wants fewer
+     calls changes its `triggers`.
    - The owner can opt in to every new message in the bot's rooms with
      `joined`. `records` adds every record of them: message snapshots, such
      as edits and deletes, reactions, memberships, and room records. It also
-     includes the bot's own records. Other chat platforms also make the
-     full stream an opt-in, such as Slack and Discord.
+     includes the bot's own records. Other chat platforms, such as Slack
+     and Discord, also make the full stream an opt-in.
    - A bot that acts on an emoji, such as one that files an issue for each
      🐛, registers `reactions` ([Acting on reactions](#acting-on-reactions)).
      The server then calls the webhook for each reaction set in which
@@ -179,7 +182,8 @@ A webhook bot:
    - Serve the URL before the bot registers.
    - The answer needs the `endpoint_id`. Save it where the webhook can read
      it, such as in a Durable Object, as soon as the result comes. The
-     challenge can come before the bot has saved it.
+     challenge can come before the bot has saved it. Avoid Cloudflare's KV,
+     which is eventually consistent.
    - The verification's body carries `server` and `you`. So a URL that
      serves several registrations finds the `endpoint_id` to answer with.
    - Registering again while `state` is `"verifying"` or `"failing"` sends
@@ -199,13 +203,22 @@ A webhook bot:
       entry lists every trigger that the message matches, whether or not the
       bot registered them. The server knows who wrote the message that was
       replied to, so the bot does not have to remember the IDs of its own
-      messages.
-    - the `rooms`, each `reply_to` as a full snapshot, and the `users` as
-      complete objects, with their `roles`. Each record's `from` is as
-      recorded, so read the `roles` from `users`. The bot then needs no
-      `room_list` or `history` in the common case.
+      messages. When a call carries several snapshots of a message, such as
+      the message and its edit, its entry holds the triggers that any of
+      them matched.
+    - the `rooms`, each `reply_to`, usually as a full snapshot, and the
+      `users`, usually as complete objects with their `roles`. Each
+      record's `from` is as recorded, so read the `roles` from `users`. The
+      bot then needs no `room_list` or `history` in the common case. To fit
+      its size limit, a call can send `reply_to` bare, and leave out
+      `rooms` and `users`. These snapshots, and the message of each reaction
+      set, are as they were when the server first sent the call. Merge later
+      records over them as any record
+      ([§2.3](../PROTOCOL.md#23-records-and-replay)).
     - for each reaction set that matches `reactions`, the message. So the
       bot sees what the user reacted to.
+    - `skipped`, the number of calls that the server left out for a limit
+      since the previous call.
     - `attempt`, `since`, and `token`, which other steps use.
 11. The bot checks the call, and acknowledges it.
     - Check the signature with the `signature_keys` of the server that
@@ -219,10 +232,10 @@ A webhook bot:
     - Refresh the keys at most once a minute for each server. Anyone can
       send the bot a call with an unknown key, so a bot that connects for
       each one can be made to connect for every forged call.
-    - Answer `401` to a call that fails these checks. A server that follows
-      this recipe does not retry a `4xx`, so the bot catches up from the next
-      call's `since` (step 14). Answer `410` for an account that the bot no
-      longer serves, which removes the registration.
+    - Answer `401` to a call that fails these checks. A server that follows the
+      advice in [Servers](#servers) does not retry a `4xx`, so the bot
+      catches up from the next call's `since` (step 14). Answer `410` for an account that
+      the bot no longer serves, which removes the registration.
     - Answer `503` or `429`, with `Retry-After`, when the bot cannot take
       the call for now, such as while its storage is down. The server
       retries it.
@@ -256,6 +269,9 @@ A webhook bot:
       `reason` says what failed, such as `delivery: HTTP 503 from the URL`, as
       Telegram's `getWebhookInfo` does. It comes only while something is
       wrong, so a webhook that is `"on"` has none.
+    - When most calls fail for an hour, a server can stop calling until the
+      bot registers again. Registering again also makes a call that waits
+      for a retry come at once.
 12. A bot that answers at once can answer in the response: frames, one a
     line, that the server runs in order as the bot
     ([§4.9.4](../PROTOCOL.md#494-webhook)). They can be requests, or
@@ -484,8 +500,7 @@ Retries and failures (step 11):
 Responses (step 12):
 
 - Skip a line of a response that holds only whitespace, such as from
-  `\r\n` line ends, as an empty line
-  ([§1](../PROTOCOL.md#1-transport--framing)).
+  `\r\n` line ends, and don't report it in the error call.
 
 The call's token (step 13):
 
