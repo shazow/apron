@@ -1,3 +1,7 @@
+---
+draft: true
+---
+
 # `ext:text_reactions`
 
 **Status**: Under consideration. Discussion and comments appreciated.
