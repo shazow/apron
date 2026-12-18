@@ -19,7 +19,7 @@ Each recipe has its own file in [recipes/](recipes/):
   public lobby until someone welcomes them in?
 - [Trusted federation](recipes/trusted_federation.md): Can two Apron servers
   share rooms?
-- [Bots](recipes/bot.md) (draft): How can a bot run on Apron?
+- [Bots](recipes/bot.md): How can a bot run on Apron?
 - [Slack bridge](recipes/slack_bridge.md) (work in progress): Can an Apron
   room and a Slack channel be one conversation, with each person as
   themselves on both sides?
