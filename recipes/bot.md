@@ -147,8 +147,8 @@ A webhook bot:
    - The owner can opt in to every new message in the bot's rooms with
      `joined`. `records` adds every record of them: message snapshots, such
      as edits and deletes, reactions, memberships, and room records. It also
-     includes the bot's own records. Every platform that we looked at makes
-     the full stream an opt-in.
+     includes the bot's own records. Other chat platforms also make the
+     full stream an opt-in, such as Slack and Discord.
    - A bot that acts on an emoji, such as one that files an issue for each
      🐛, registers `reactions` ([Acting on reactions](#acting-on-reactions)).
      The server then calls the webhook for each reaction set in which
@@ -229,8 +229,9 @@ A webhook bot:
     - Test the check with the example call of
       [§4.9.4](../PROTOCOL.md#494-webhook), with its body exactly as shown:
       from `{` to `}`, with `\n` line ends, in UTF-8, and with no newline at
-      the end. It verifies with the key in `signature_keys` of the §4.9 example, and
-      the example's `endpoint_id`, `wh_4f2kQ9xT`.
+      the end. It verifies with the key in `signature_keys` of the
+      [§4.9](../PROTOCOL.md#49-push) example, and the example's
+      `endpoint_id`, `wh_4f2kQ9xT`.
     - Refuse a `webhook-timestamp` more than 5 minutes from the bot's clock.
     - A retry keeps its `webhook-id` and its records. Answer it as if it
       were new. The request `id`s that the bot derives from its operations
@@ -278,7 +279,8 @@ A webhook bot:
       carries the `id` of its request. Telegram, by contrast, reports
       nothing.
     - An error call has `errors`, and no `attempt` or records. Log the
-      `errors`, or tell the owner. Answer an error call with a bare `204`. The server ignores its response, and does not retry it.
+      `errors`, or tell the owner. Answer an error call with a bare `204`.
+      The server ignores its response, and does not retry it.
     - A bot that has to know whether a post worked connects back
       (step 13), and reads the result.
     - Requests are deduplicated as on a connection
@@ -302,13 +304,12 @@ A webhook bot:
     - The server calls the webhook while the bot is connected, too. So a bot
       that is connected back answers the calls, and ignores the broadcasts.
     - Cloudflare server: a bot that connects for each call opens many
-      connections in a busy room. The server allows 8 signed-in connections
-      for each account, and the newest signs out the oldest. It also admits
-      30 connections a minute for each address. A Worker's address is its
-      zone, so all the Workers in one account share it, as in
-      `<account>.workers.dev`. Answer in the response where the bot can, or
-      send through one connection, such as in a Durable Object
-      ([question 3](#open-questions)).
+      connections in a busy room. Besides the limit for each account
+      (step 4), the server admits 30 connections a minute for each address.
+      A Worker's address is its zone, so all the Workers in one account
+      share it, as in `<account>.workers.dev`. Answer in the response where
+      the bot can, or send through one connection, such as in a Durable
+      Object ([question 3](#open-questions)).
 14. The bot catches up when it missed a call.
     - Remember where the bot last read: the `last_log_id` of the last call,
       or its `latest_log_id` for a thin call, or further after a catch-up. Start
@@ -510,94 +511,58 @@ Catch-up (step 14):
 
 Delivery:
 
-1. **Mentions and reactions outside the bot's rooms.** A webhook bot gets a
-   mention in a public room that it has not joined, through `mentions`, and
-   a reaction there, through `all_public_rooms`
-   ([`ext:push_filters`](../extensions/ext_push_filters.md)). A daemon gets
-   no broadcast from that room. `history` with no `room_id` covers only
-   joined rooms. So a catch-up, such as after a call without `since`, does
-   not find them. How does a bot learn of what it missed? Telegram's Guest
-   Mode delivers such a mention, and lets the bot answer once, with no
-   history.
+1. **Mentions and reactions outside the bot's rooms.** A webhook bot hears
+   of them in a public room that it has not joined, through `mentions` and
+   `all_public_rooms`
+   ([`ext:push_filters`](../extensions/ext_push_filters.md)). A daemon does
+   not. `history` with no `room_id` covers only joined rooms, so a catch-up
+   does not find them either. How does a bot learn of what it missed?
 2. **Watching without joining.** Can a daemon read every public room
    without joining each one? Joining lists the bot as a member of every
    room, and it misses rooms made after it last joined.
 3. **Many calls at once.** A webhook bot that connects for each call opens
-   many connections in a busy room (step 13). [Issue #139] tells bots to
-   hold one connection, ever. Do bots send through one connection, or does
-   question 4 answer this?
+   many connections in a busy room (step 13). Do bots send through one
+   connection, or does question 4 answer this?
 4. **Posting over HTTP.** Is there a plain HTTP endpoint for posting later,
-   for bots that cannot open a WebSocket? Discord's interaction token posts
-   follow-ups for 15 minutes.
+   for bots that cannot open a WebSocket?
 
 Operations:
 
 5. **Test calls.** Can the owner send a test call, or call again for a
-   message, as GitHub's redelivery does? [Issue #139] asks bots to prove
-   each change against a live server.
+   message, as GitHub's redelivery does?
 6. **Failures that people see.** Who hears that a call, or a frame in a
-   response, failed: the asker, the owner, or both? Zulip posts "Failure!
-   Bot is unavailable" in the conversation, and sends the owner a direct
-   message with the status and the response.
+   response, failed: the asker, the owner, or both? Zulip tells both.
 7. **Bot state.** Where does a serverless bot keep its place, its
-   `endpoint_id`, and the rooms that it greeted? Cloudflare's KV is
-   eventually consistent; a Durable Object is not. Zulip keeps up to
-   10,000,000 characters of key and value storage for each bot on the
-   server. Does an Apron server offer this?
+   `endpoint_id`, and the rooms that it greeted? Does an Apron server keep
+   storage for each bot, as Zulip does?
 
 Beyond messages, popular on other platforms:
 
 8. **Following a conversation.** After a mention, does the bot get the
-   follow-ups in that thread without another mention? Slack's assistant
-   threads and Discord's threads work this way, and LLM bots depend on it.
-   Apron's threads are rooms
-   ([§4.2.4](../PROTOCOL.md#424-creating-and-editing)), so the bot could
-   join the thread.
+   follow-ups in that thread without another mention? Apron's threads are
+   rooms ([§4.2.4](../PROTOCOL.md#424-creating-and-editing)), so the bot
+   could join the thread.
 9. **Bot commands.** Can a bot offer its own commands, such as `/weather`,
-    that [`ext:command_list`](../extensions/ext_command_list.md) lists, and
-    that reach the bot as a call? Telegram, Discord, and Slack all do this,
-    and Discord and Slack also offer commands on one message. An Apron
-    command can already carry `reply_to`
-    ([§4.1](../PROTOCOL.md#41-command)). Today only the server defines
-    commands.
-10. **Buttons.** Can a bot offer choices, whose choice calls the bot, as
-    Telegram's inline keyboards, Discord's components, and Slack's Block Kit
-    do? Apron's `actions` embed
-    ([Appendix C.3](../PROTOCOL.md#c3-actions-embed)) is under
-    consideration, and only servers set it. Zulip's button makes a click
-    send an ordinary message that mentions the bot. Is that enough?
-11. **Private replies.** Can a bot answer only the user who asked, as Slack,
-    Discord, and Telegram allow? Apron's `~private` notices
+   that [`ext:command_list`](../extensions/ext_command_list.md) lists, and
+   that reach the bot as a call? Today only the server defines commands
+   ([§4.1](../PROTOCOL.md#41-command)).
+10. **Buttons.** Can a bot offer choices that call the bot? Apron's
+    `actions` embed ([Appendix C.3](../PROTOCOL.md#c3-actions-embed)) is
+    under consideration, and only servers set it. Or is a button that sends
+    a message that mentions the bot, as on Zulip, enough?
+11. **Private replies.** Can a bot answer only the user who asked? Apron's
+    `~private` notices
     ([Appendix A.1](../PROTOCOL.md#a1-system-identities-and-scoped-notices))
     go to one connection, and only the server sends them.
-12. **Stopping a long answer.** Can a user stop a bot's long answer?
-    Telegram streams drafts, and tells the bot when the user presses Stop.
-    Slack shows a status such as "is thinking…". Apron streams with `embed:append`
-    ([§4.8.5](../PROTOCOL.md#485-embedappend)), and shows typing, but has no
-    stop signal.
+12. **Stopping a long answer.** Can a user stop a bot's long answer, as on
+    Telegram? Apron streams with `embed:append`
+    ([§4.8.5](../PROTOCOL.md#485-embedappend)), but has no stop signal.
 13. **Incoming webhooks.** Can a script post to a room with one HTTP POST to
-    a secret URL, with no bot code and no WebSocket? Discord, Slack, Zulip,
-    and Mattermost all offer this, mostly for alerts from CI and monitoring.
+    a secret URL, with no bot code and no WebSocket, as other platforms
+    offer for alerts from CI?
 14. **Finding and adding bots.** How do people find a bot, and add it to
-    their rooms or talk to it alone? Discord has an app directory and invite
-    links with permissions, Slack asks for scopes at install, and Telegram
-    opens a chat from a link. On the Cloudflare server, an owner adds their
-    own bot, and members of a private room can add anyone to it.
-
-## Research notes: prior art
-
-From the official documentation, November 2026. This section goes away when
-the recipe is done.
-
-| Platform | How events reach a bot | What a bot gets by default | Verifying the caller | Deadline and retries | Answering |
-|---|---|---|---|---|---|
-| Telegram | Webhook or long polling (`getUpdates`), not both; up to 100 connections at once | In groups, commands for it and replies to it (privacy mode); admins get everything; other bots' messages only by opt-in | Fixed `X-Telegram-Bot-Api-Secret-Token` header | Kept 24 hours; retried "a reasonable number of attempts"; `update_id` to find duplicates and order | Send API, or one method in the webhook response, with no result |
-| Discord | Gateway WebSocket for messages; HTTP only for commands and other interactions | Message text only in DMs and mentions, unless `MESSAGE_CONTENT` is approved | Ed25519 of timestamp and body; probes with bad signatures, and removes URLs that accept them | 3 seconds; webhook events retried for 10 minutes, then disabled | In the response, or deferred, with a token for follow-ups for 15 minutes |
-| Slack | Events API over HTTP, or Socket Mode | `app_mention`, or every message where the app is a member with `*:history` scopes | HMAC-SHA256 of `v0:timestamp:body`; 5-minute window | 3 seconds; retried at once, after 1 minute, after 5 minutes; off after more than 95% failures in an hour | Web API; slash commands in the response, or `response_url` 5 times in 30 minutes |
-| Matrix application service | Ordered transactions of events, each with a `txnId` | Every event in rooms that its namespaces match | `Authorization: Bearer <hs_token>` | Queued, with exponential backoff; a retry repeats its transaction exactly | Client-server API |
-| Zulip | Outgoing webhook, or an event queue with long polling | Mentions and DMs; never other bots' messages | Fixed token in the body, never rotated | 10 seconds; 4 tries on a timeout or a failed connection, none on an error status; then "Failure!" in the conversation and a direct message to the owner | `{"content": …}` in the response, which the server posts in the same topic, or the REST API |
-| Teams (Bot Framework) | HTTP POST of Activities | Mentions, unless the install grants permission for all messages; never other bots | JWT from the Bot Connector, checked against its published keys | 15 seconds | Connector REST API |
-| GitHub (not chat) | Webhook | What the webhook subscribes to | HMAC-SHA256 (`X-Hub-Signature-256`); a delivery ID | 10 seconds; no automatic retries; manual redelivery for 3 days | Not applicable |
+    their rooms or talk to it alone? On the Cloudflare server, an owner adds
+    their own bot, and members of a private room can add anyone to it.
 
 ## Limits
 
