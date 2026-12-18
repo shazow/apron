@@ -13,7 +13,7 @@ index, and its general rules apply to every extension.
   `draft: true`, between `---` lines. Its line in EXTENSIONS.md says
   "(draft)" after the link. apron.chat leaves drafts out of
   [/extensions](https://apron.chat/extensions). To publish a draft, remove
-  the front matter and "(draft)".
+  the front matter, "(draft)", and any "**Status**" line.
 - Follow [../AGENTS.md](../AGENTS.md), "Writing PROTOCOL.md", for sentences,
   rules, examples, and links. These rules add to it:
   - The heading is the capability, such as `` # `ext:oauth` ``. Subsections
