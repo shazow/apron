@@ -1,9 +1,5 @@
 # Bots
 
-**Status**: Draft, for protocol v11. Next come a template daemon, a template
-webhook bot for Cloudflare Workers, and webhooks in the Cloudflare server
-(apron-server-cloudflare).
-
 **How can a bot run on Apron?** In one of two ways. A **daemon** holds a
 connection, reads every message in its rooms, and picks out what it needs.
 A **webhook bot** keeps no connection: the server calls its webhook when a
@@ -36,16 +32,17 @@ webhook calls and people's actions start the bot:
   message that it acted on, let a person refresh it. The person mentions
   the bot, or removes a reaction and adds it again.
 - For example, a bot that publishes each message with a 📣 to an RSS feed
-  updates the message's item when a person adds 📣 again. It makes the
+  updates the message's item when a person adds 📣 again. It derives the
   request `id` of what it posts then from the reaction set's `log_id`
-  (step 11), so that the server does not drop it as a retry.
+  ([Acting on reactions](#acting-on-reactions)), so that the server does not
+  drop it as a retry.
 - Catch up (step 14) when a call shows that the bot missed one, not on a
   timer.
 
 ## How it works
 
 The **owner** is the person who runs the bot. Bullets under a step give
-advice to the bot, or to the server where they say so.
+advice to the bot. [Servers](#servers) gives advice to servers.
 [Issue #139] has a longer checklist for bots.
 
 Every bot:
@@ -75,10 +72,13 @@ Every bot:
      again where it acts, as [issue #139] asks.
 3. The bot answers in the room where it was asked, with `reply_to` where it
    fits.
-   - Make the request `id` from the message that the bot answers, such as
-     `reply-<message_id>`. The server deduplicates requests by `user_id` and
-     `id` ([§1.2](../PROTOCOL.md#12-retries-and-deduplication)). So a retry
-     posts once, even from a bot with no state.
+   - Derive the request `id` from the operation: the answer and the message
+     that it answers, such as `reply-<message_id>`. A 👀 on the same message
+     needs another `id`, such as `react-<message_id>`. The server
+     deduplicates requests by `user_id` and `id`, and refuses an `id` used
+     again with other params
+     ([§1.2](../PROTOCOL.md#12-retries-and-deduplication)). So a retry posts
+     once, even from a bot with no state.
    - React at once to a new message that is meant for the bot, such as with
      👀, as [issue #139] suggests. Skip the reaction once the moment has
      passed, such as during a catch-up, or on a webhook call whose `attempt`
@@ -150,9 +150,9 @@ A webhook bot:
      includes the bot's own records. Every platform that we looked at makes
      the full stream an opt-in.
    - A bot that acts on an emoji, such as one that files an issue for each
-     🐛, registers `reactions`. The server then calls the webhook for each
-     reaction set in which another user changes their set, in the bot's
-     rooms. With
+     🐛, registers `reactions` ([Acting on reactions](#acting-on-reactions)).
+     The server then calls the webhook for each reaction set in which
+     another user changes their set, in the bot's rooms. With
      [`ext:push_filters`](../extensions/ext_push_filters.md), the server
      calls only for the emoji that the bot chooses, and can also call for
      public rooms that the bot has not joined.
@@ -172,20 +172,6 @@ A webhook bot:
    - The bot hears of no rooms that it joined before it registered. Read
      `room_list` with the filter `joined` when it registers, to greet them
      and to learn which are private.
-   - Server: which accounts may register a `webhook` is server policy
-     ([§4.9.1](../PROTOCOL.md#491-registration)). Allow it for bots and
-     federation links, and refuse it for other accounts as `denied`
-     ([§1.1](../PROTOCOL.md#11-envelope-and-replies)).
-   - Server: a `webhook` registration needs no renewal, unlike Web Push
-     ([§4.9.3](../PROTOCOL.md#493-web-push)). Rules that sign out idle
-     accounts also need to leave a bot that is called rarely alone.
-     Otherwise the bot has to sign in on a schedule.
-   - Server: a new token does not drop the webhook, and a change to the
-     webhook does not rotate the token.
-   - Server: let the owner see, pause, and remove the webhook, with commands
-     such as `/webhook` and `/webhook pause`. A pause keeps the settings,
-     and `state` is `"paused"`. It is the kill switch that [issue #139] asks
-     for.
 9. The bot answers the server's endpoint verification
    ([§4.9.4](../PROTOCOL.md#494-webhook)). The server sends it right after
    the `push_register` result. `state` stays `"verifying"` until the URL
@@ -199,12 +185,6 @@ A webhook bot:
    - Registering again while `state` is `"verifying"` or `"failing"` sends
      a new verification, which replaces one that the server is still
      retrying. So a bot that missed the first one registers again.
-   - Server: try the verification again a few times, such as on the
-     schedule of a call's retries. After the last try fails, `state` is
-     `"failing"`, and `reason` says why, such as `verification: no answer
-     within 30 seconds`.
-   - Server: don't keep the records that match before the URL passes. The
-     first call then has no `since`, and the bot catches up (step 14).
    - The verification also stops an owner from aiming the server's calls at
      a URL that is not a bot
      ([§5.5](../PROTOCOL.md#55-network-privacy-and-server-requests)).
@@ -227,37 +207,6 @@ A webhook bot:
     - for each reaction set that matches `reactions`, the message. So the
       bot sees what the user reacted to.
     - `attempt`, `since`, and `token`, which other steps use.
-
-    Advice for the server:
-    - Call at once. Don't wait first, or check whether the bot is attended,
-      as for push to a person. One call can still carry several records that
-      came together.
-    - Choosing whom to call needs no storage reads in the common case.
-    - `mute` and `dnd` don't apply to a webhook. They silence Web Push only
-      ([§4.9.3](../PROTOCOL.md#493-web-push)). A bot that wants fewer calls
-      changes its `triggers`.
-    - Send the `rooms`, the `users`, each `reply_to`, and the message of each
-      reaction set as they are when the server first sends the call. The bot
-      merges later records over them as any record
-      ([§2.3](../PROTOCOL.md#23-records-and-replay)).
-    - When one call carries several snapshots of a message, such as the
-      message and its edit, its entry in `matches` holds the triggers that
-      any of them matched.
-    - Limit calls for each bot and for the whole server, each day, such as
-      10,000 for each bot. After the server skips calls for a limit, the
-      next call says how many in `skipped`, as Slack's `app_rate_limited`
-      does.
-    - Keep each call within a size limit, such as 256 KiB, as for a frame
-      ([§1](../PROTOCOL.md#1-transport--framing)).
-      To fit it, first send `reply_to` bare. Then leave out the `rooms` and
-      `users` that only help read the call. Then split the records over
-      several calls. Keep the message of each reaction set in the call that
-      carries the set, and leave it out only when the two do not fit
-      together.
-    - The signature covers the `endpoint_id`, the timestamp, and the raw
-      body. So nobody can replay a call later, or to another bot. With
-      Ed25519, the server keeps no secret for each bot, and the bot holds no
-      second secret next to its token, which [issue #139] asks for.
 11. The bot checks the call, and acknowledges it.
     - Check the signature with the `signature_keys` of the server that
       `server` refers to, and only those. Keep the keys by the exact
@@ -284,12 +233,14 @@ A webhook bot:
       the example's `endpoint_id`, `wh_4f2kQ9xT`.
     - Refuse a `webhook-timestamp` more than 5 minutes from the bot's clock.
     - A retry keeps its `webhook-id` and its records. Answer it as if it
-      were new. The request `id`s that the bot makes from the messages
+      were new. The request `id`s that the bot derives from its operations
       (step 3) post each answer once. Keep the `webhook-id`s only for work
       outside Apron, such as a call to a paid API.
     - Answer the messages whose entry in `matches` lists a trigger that the
       bot answers to, such as `mentions`, `replies`, or `private`. Apply the
       other records as any record ([§2.3](../PROTOCOL.md#23-records-and-replay)).
+      Act on reaction sets as [Acting on reactions](#acting-on-reactions)
+      says.
     - `joined` and `records` show on most messages in the bot's rooms. The
       bot's own messages show only `records`.
     - A bot that answers in the response does its work first (step 12).
@@ -298,95 +249,12 @@ A webhook bot:
     - Answer with a 2xx within 30 seconds. Servers wait at least that long
       ([§4.9.4](../PROTOCOL.md#494-webhook)), the top of the range that
       Standard Webhooks suggests. Discord and Slack allow 3 seconds.
-    - Server: wait 30 seconds, as the Cloudflare server does, and not much
-      longer, so that a slow bot cannot keep the server busy.
-    - Server: retry a call that timed out, could not connect, or got 429 or
-      5xx, a few times, such as at once, after 5 seconds, and after 5
-      minutes. Then give up. Honor `Retry-After`.
-    - Server: don't retry a call that got 3xx or another 4xx, and don't
-      follow redirects. A 410 removes the registration
-      ([§4.9.1](../PROTOCOL.md#491-registration)).
-    - Server: `"failing"` alone does not stop calls
-      ([§4.9.1](../PROTOCOL.md#491-registration)). When most calls fail for an
-      hour, stop calling until the bot registers again, and tell the owner.
-      Slack's rule is more than 95% of calls in 60 minutes, and only for apps
-      with at least 1,000 calls an hour.
     - The bot or its owner sees the webhook's `state` by registering again
       with the same `url`. While the webhook is `"failing"`, that sends a new
       verification, and the result says `"failing"` until it passes.
       `reason` says what failed, such as `delivery: HTTP 503 from the URL`, as
       Telegram's `getWebhookInfo` does. It comes only while something is
       wrong, so a webhook that is `"on"` has none.
-    - Server: write `reason` as what failed, `verification` or `delivery`,
-      then `: ` and why, so that a program can split it
-      ([§4.9.1](../PROTOCOL.md#491-registration)). Messages for people, such
-      as the answer to `/webhook`, read as prose.
-    - Server: when the bot registers again, or passes a verification, send
-      a call that waits for a retry at once. A bot that restarts then gets
-      its calls without waiting minutes for the next retry.
-
-    Advice for reactions:
-    - Register `reactions` without `records`, and an `emojis` filter
-      ([`ext:push_filters`](../extensions/ext_push_filters.md)) with the one
-      emoji that the bot acts on. Each reaction set in a call then adds or
-      removes that emoji: the user added it when their set holds it, and
-      removed it when their set does not. Compare emoji without U+FE0F
-      ([§4.7](../PROTOCOL.md#47-reactions)).
-    - The `push_register` result does not return the filters. So the bot
-      keeps its own copy of them.
-    - A filter of 👍 does not match 👍🏽. List each skin tone of the emoji
-      that the bot acts on, such as 👍 and 👍🏽, and treat them as one emoji.
-    - One call can carry several sets of the same user on one message, such
-      as an add and then a remove. Read them in `log_id` order. The newest
-      set decides.
-    - A call can lack the message of a reaction set. The server left it out
-      to fit the size limit, or could not read it, or the set called the
-      webhook only through `records`. Then read the message with `history`
-      (step 13).
-    - A `records` bot can look up the message in the records of its earlier
-      calls. Those hold only the messages that were logged after it
-      registered, in rooms that it had joined. For a reaction on an older
-      message, it reads `history`.
-    - Without a filter, with several emoji in it, or with `records`, a call
-      does not say what changed. Keep the user's last set for each message,
-      or act only on what the set holds now, such as a 👍 or 👎 vote.
-      `records` also carries the bot's own sets. Skip them.
-    - Make the request `id` of an action on a reaction from the message, such
-      as `issue-<message_id>`, to act once for each message. Make it from the
-      reaction set's `log_id` to act on each change.
-
-    A call to a bot that filters for 🐛, after Carol adds 🐛 to her 👍 on
-    Alice's message:
-
-    ```jsonc
-    {
-      "method": "webhook", "params": {
-        "server": "wss://chat.example/ws",
-        "you": {"user_id": "bot_ada", "name": "Ada's bot", "roles": ["bot"]},
-        "attempt": 1, "since": "1724803200042",
-        "first_log_id": "1724803500311", "last_log_id": "1724803500311",
-        "token": "apron_webhook_…", "token_expires": "1724804401000",
-        "messages": [
-          {
-            "message_id": "1724803300100", "log_id": "1724803300100", "room_id": "general",
-            "from": {"user_id": "alice", "name": "Alice", "roles": ["admin"]},
-            "body": {"text": "The deploy button does nothing in Safari."}
-          }
-        ],
-        "reactions": [
-          {
-            "log_id": "1724803500311", "message_id": "1724803300100", "room_id": "general",
-            "reactions": [{"from": {"user_id": "carol", "name": "Carol"}, "emojis": ["👍", "🐛"]}]
-          }
-        ],
-        "rooms": [{"room_id": "general", "log_id": "1724790000000", "title": "General"}],
-        "users": [{"user_id": "alice", "name": "Alice", "roles": ["admin"]}, {"user_id": "carol", "name": "Carol"}]
-      }
-    }
-    ```
-
-    - Only the reaction set called the webhook, so the call does not carry
-      `matches`. Carol's set holds 🐛, so she added it.
 12. A bot that answers at once can answer in the response: frames, one a
     line, that the server runs in order as the bot
     ([§4.9.4](../PROTOCOL.md#494-webhook)). They can be requests, or
@@ -421,8 +289,6 @@ A webhook bot:
       requests past their limit, and report them in the error call. A call
       of 20 mentions runs at least 40. The bot's usual limits still apply to
       each frame.
-    - Server: also skip lines that hold only whitespace, such as from `\r\n`
-      line ends.
 13. A bot that needs more connects back for a short time: for example
     `auth`, then `history` for the thread or the message that was replied
     to, then `message`, then close
@@ -435,18 +301,6 @@ A webhook bot:
       call.
     - The server calls the webhook while the bot is connected, too. So a bot
       that is connected back answers the calls, and ignores the broadcasts.
-    - Server: tokens are opaque ([§3.2.1](../PROTOCOL.md#321-bearer-tokens)),
-      so the call's token can be a signed token with an expiry and a prefix,
-      and need no storage.
-    - Server: let the call's token sign in for 15 minutes. Allow what
-      [§4.9.4](../PROTOCOL.md#494-webhook) lists, and no more: post, react,
-      show typing, read `history`, and leave, in the bot's rooms and in the
-      rooms that the call lists in `rooms`, and list its rooms and read
-      `me`. So the bot can answer a mention in a public room that it has not
-      joined ([§3.5.1](../PROTOCOL.md#351-creating)). Discord's
-      interaction token (15 minutes, follow-ups only) and Slack's
-      `response_url` (30 minutes, 5 uses) are similar. A server can revoke
-      it earlier, such as when the bot gets a new bearer token.
     - Cloudflare server: a bot that connects for each call opens many
       connections in a busy room. The server allows 8 signed-in connections
       for each account, and the newest signs out the oldest. It also admits
@@ -476,8 +330,181 @@ A webhook bot:
     - Apron bots can read history, unlike Telegram bots. So a server can
       give up on a call, and needs no long queue for each bot, as Telegram
       keeps for 24 hours.
-    - Server: keep `since` in memory if that is simpler, and leave it out
-      after a restart. The bot then catches up.
+
+## Acting on reactions
+
+Advice for a webhook bot that acts on an emoji, such as one that files an
+issue for each 🐛 (step 8):
+
+- Register `reactions` without `records`, and an `emojis` filter
+  ([`ext:push_filters`](../extensions/ext_push_filters.md)) with the one
+  emoji that the bot acts on. Each reaction set in a call then adds or
+  removes that emoji: the user added it when their set holds it, and
+  removed it when their set does not. Compare emoji without U+FE0F
+  ([§4.7](../PROTOCOL.md#47-reactions)).
+- The `push_register` result does not return the filters. So the bot
+  keeps its own copy of them.
+- A filter of 👍 does not match 👍🏽. List each skin tone of the emoji
+  that the bot acts on, such as 👍 and 👍🏽, and treat them as one emoji.
+- One call can carry several sets of the same user on one message, such
+  as an add and then a remove. Read them in `log_id` order. The newest
+  set decides.
+- A call can lack the message of a reaction set. The server left it out
+  to fit the size limit, or could not read it, or the set called the
+  webhook only through `records`. Then read the message with `history`
+  (step 13).
+- A `records` bot can look up the message in the records of its earlier
+  calls. Those hold only the messages that were logged after it
+  registered, in rooms that it had joined. For a reaction on an older
+  message, it reads `history`.
+- Without a filter, with several emoji in it, or with `records`, a call
+  does not say what changed. Keep the user's last set for each message,
+  or act only on what the set holds now, such as a 👍 or 👎 vote.
+  `records` also carries the bot's own sets. Skip them.
+- Derive the request `id` of an action on a reaction from the action and
+  the message, such as `issue-<message_id>`, to act once for each message.
+  Derive it from the action and the reaction set's `log_id` to act on each
+  change.
+
+A call to a bot that filters for 🐛, after Carol adds 🐛 to her 👍 on
+Alice's message:
+
+```jsonc
+{
+  "method": "webhook", "params": {
+    "server": "wss://chat.example/ws",
+    "you": {"user_id": "bot_ada", "name": "Ada's bot", "roles": ["bot"]},
+    "attempt": 1, "since": "1724803200042",
+    "first_log_id": "1724803500311", "last_log_id": "1724803500311",
+    "token": "apron_webhook_…", "token_expires": "1724804401000",
+    "messages": [
+      {
+        "message_id": "1724803300100", "log_id": "1724803300100", "room_id": "general",
+        "from": {"user_id": "alice", "name": "Alice", "roles": ["admin"]},
+        "body": {"text": "The deploy button does nothing in Safari."}
+      }
+    ],
+    "reactions": [
+      {
+        "log_id": "1724803500311", "message_id": "1724803300100", "room_id": "general",
+        "reactions": [{"from": {"user_id": "carol", "name": "Carol"}, "emojis": ["👍", "🐛"]}]
+      }
+    ],
+    "rooms": [{"room_id": "general", "log_id": "1724790000000", "title": "General"}],
+    "users": [{"user_id": "alice", "name": "Alice", "roles": ["admin"]}, {"user_id": "carol", "name": "Carol"}]
+  }
+}
+```
+
+Only the reaction set called the webhook, so the call does not carry
+`matches`. Carol's set holds 🐛, so she added it.
+
+## Servers
+
+A server that offers `webhook` can help bots in these ways.
+
+Registration (step 8):
+
+- Which accounts may register a `webhook` is server policy
+  ([§4.9.1](../PROTOCOL.md#491-registration)). Allow it for bots and
+  federation links, and refuse it for other accounts as `denied`
+  ([§1.1](../PROTOCOL.md#11-envelope-and-replies)).
+- A `webhook` registration needs no renewal, unlike Web Push
+  ([§4.9.3](../PROTOCOL.md#493-web-push)). Rules that sign out idle
+  accounts also need to leave a bot that is called rarely alone.
+  Otherwise the bot has to sign in on a schedule.
+- A new token does not drop the webhook, and a change to the webhook does
+  not rotate the token.
+- Let the owner see, pause, and remove the webhook, with commands such as
+  `/webhook` and `/webhook pause`. A pause keeps the settings, and `state`
+  is `"paused"`. It is the kill switch that [issue #139] asks for.
+
+Verification (step 9):
+
+- Try the verification again a few times, such as on the schedule of a
+  call's retries. After the last try fails, `state` is `"failing"`, and
+  `reason` says why, such as `verification: no answer within 30 seconds`.
+- Don't keep the records that match before the URL passes. The first call
+  then has no `since`, and the bot catches up (step 14).
+
+Calls (step 10):
+
+- Call at once. Don't wait first, or check whether the bot is attended, as
+  for push to a person. One call can still carry several records that came
+  together.
+- Choosing whom to call needs no storage reads in the common case.
+- `mute` and `dnd` don't apply to a webhook. They silence Web Push only
+  ([§4.9.3](../PROTOCOL.md#493-web-push)). A bot that wants fewer calls
+  changes its `triggers`.
+- Send the `rooms`, the `users`, each `reply_to`, and the message of each
+  reaction set as they are when the server first sends the call. The bot
+  merges later records over them as any record
+  ([§2.3](../PROTOCOL.md#23-records-and-replay)).
+- When one call carries several snapshots of a message, such as the
+  message and its edit, its entry in `matches` holds the triggers that any
+  of them matched.
+- Limit calls for each bot and for the whole server, each day, such as
+  10,000 for each bot. After the server skips calls for a limit, the next
+  call says how many in `skipped`, as Slack's `app_rate_limited` does.
+- Keep each call within a size limit, such as 256 KiB, as for a frame
+  ([§1](../PROTOCOL.md#1-transport--framing)). To fit it, first send
+  `reply_to` bare. Then leave out the `rooms` and `users` that only help
+  read the call. Then split the records over several calls. Keep the
+  message of each reaction set in the call that carries the set, and leave
+  it out only when the two do not fit together.
+- The signature covers the `endpoint_id`, the timestamp, and the raw body.
+  So nobody can replay a call later, or to another bot. With Ed25519, the
+  server keeps no secret for each bot, and the bot holds no second secret
+  next to its token, which [issue #139] asks for.
+
+Retries and failures (step 11):
+
+- Wait 30 seconds for the bot's answer, as the Cloudflare server does, and
+  not much longer, so that a slow bot cannot keep the server busy.
+- Retry a call that timed out, could not connect, or got 429 or 5xx, a few
+  times, such as at once, after 5 seconds, and after 5 minutes. Then give
+  up. Honor `Retry-After`.
+- Don't retry a call that got 3xx or another 4xx, and don't follow
+  redirects. A 410 removes the registration
+  ([§4.9.1](../PROTOCOL.md#491-registration)).
+- `"failing"` alone does not stop calls
+  ([§4.9.1](../PROTOCOL.md#491-registration)). When most calls fail for an
+  hour, stop calling until the bot registers again, and tell the owner.
+  Slack's rule is more than 95% of calls in 60 minutes, and only for apps
+  with at least 1,000 calls an hour.
+- Write `reason` as what failed, `verification` or `delivery`, then `: `
+  and why, so that a program can split it
+  ([§4.9.1](../PROTOCOL.md#491-registration)). Messages for people, such as
+  the answer to `/webhook`, read as prose.
+- When the bot registers again, or passes a verification, send a call that
+  waits for a retry at once. A bot that restarts then gets its calls
+  without waiting minutes for the next retry.
+
+Responses (step 12):
+
+- Skip a line of a response that holds only whitespace, such as from
+  `\r\n` line ends, as an empty line
+  ([§1](../PROTOCOL.md#1-transport--framing)).
+
+The call's token (step 13):
+
+- Tokens are opaque ([§3.2.1](../PROTOCOL.md#321-bearer-tokens)), so the
+  call's token can be a signed token with an expiry and a prefix, and need
+  no storage.
+- Let the call's token sign in for 15 minutes. Allow what
+  [§4.9.4](../PROTOCOL.md#494-webhook) lists, and no more: post, react,
+  show typing, read `history`, and leave, in the bot's rooms and in the
+  rooms that the call lists in `rooms`, and list its rooms and read `me`.
+  So the bot can answer a mention in a public room that it has not joined
+  ([§3.5.1](../PROTOCOL.md#351-creating)). Discord's interaction token (15
+  minutes, follow-ups only) and Slack's `response_url` (30 minutes, 5 uses)
+  are similar. A server can revoke it earlier, such as when the bot gets a
+  new bearer token.
+
+Catch-up (step 14):
+
+- Keep `since` in memory if that is simpler, and leave it out after a
+  restart. The bot then catches up.
 
 ## Open questions
 
