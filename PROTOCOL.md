@@ -228,8 +228,9 @@ act.
 ### 1.2 Retries and deduplication
 
 A retry SHOULD keep the same `id`, `method`, and `params`, also across
-reconnects. A new operation MUST use a new `id`. Changing the params makes a new
-operation. Deduplication ignores the order of object keys.
+reconnects. A new operation MUST use a new `id`, also after a reconnect or
+restart. Changing the params makes a new operation. Deduplication ignores the
+order of object keys.
 
 Servers SHOULD deduplicate by `(user_id, id)`, using the authenticated
 `user_id`:
@@ -304,8 +305,10 @@ other records, each with its own key:
 - Any string. The side that creates the ID chooses it.
 - `room_id` and `user_id` are server-assigned. They MUST NOT be empty, or
   contain whitespace or control characters.
-- Request `id`s SHOULD be random. They identify operations, not log
-  positions.
+- Clients can choose a random request `id`, or derive it from what the
+  request acts on, such as `reply-<message_id>` for a reply.
+- A derived `id` turns a resend after a crash into a retry
+  ([§1.2](#12-retries-and-deduplication)).
 
 ---
 
@@ -2563,7 +2566,7 @@ An error call, after a response in which two requests failed:
     "you": {"user_id": "bot_ada", "name": "Ada's bot", "roles": ["bot"]},
     "errors": [
       {"id": "x1", "error": {"code": -32001, "message": "room_set: not allowed with a webhook token"}},
-      {"id": "a-1724803200077", "error": {"code": -32002, "message": "Posting limit reached", "data": {"retry_after": 40}}}
+      {"id": "reply-1724803200077", "error": {"code": -32002, "message": "Posting limit reached", "data": {"retry_after": 40}}}
     ]
   }
 }
