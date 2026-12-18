@@ -33,8 +33,8 @@ For either kind:
    don't decide it. Report it.
 2. Remove text that the change makes redundant. Report text that the change
    makes wrong, and don't change it. Leave other unchanged text alone.
-3. Don't edit HISTORY.md, PROTOCOL.md's front matter, the schema, or the
-   fixtures. Report what they need, such as a schema change for a new field.
+3. Don't edit HISTORY.md, the front matter of PROTOCOL.md or an
+   extension, the schema, or the fixtures. Report what they need, such as a schema change for a new field.
 4. After you edit PROTOCOL.md, run `uv run tests/schema/validate.py`. Report
    any errors.
 5. Don't commit or push.
