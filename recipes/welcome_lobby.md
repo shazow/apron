@@ -13,10 +13,7 @@ handle.
    "Public Lobby". Members join it like any other public room
    ([§4.2.2](../PROTOCOL.md#422-membership)). Admins and moderators join it to
    see introductions. Only they edit its record, because its description
-   speaks for the server (step 3). The server refuses to move a thread into or
-   out of the lobby ([§4.2.4](../PROTOCOL.md#424-creating-and-editing)). Such a
-   move would show restricted users another room's history, or keep them in a
-   thread that they cannot see.
+   speaks for the server (step 3).
 2. **Newcomers see only the lobby and its threads.** Guests and waiting
    accounts (step 4) are the **restricted users**:
    - Every other room answers as a room that does not exist
@@ -47,9 +44,9 @@ handle.
      ([§4.2.2](../PROTOCOL.md#422-membership)), so that moderators see
      newcomers arrive before they post.
    - Nothing in the lobby refers to a room outside it. The server refuses a
-     move into or out of the lobby, and a reply in the lobby to a message
-     outside it, with `denied`. A reply in another room can quote a message in
-     the lobby.
+     move of a message or a thread into or out of the lobby, and a reply in the
+     lobby to a message outside it, with `denied`. A reply in another room can
+     quote a message in the lobby.
 3. **The lobby's description tells newcomers what to do.** When the server
    sets no `description` of its own, it uses the lobby's description in the
    `server` frame ([§3.1](../PROTOCOL.md#31-server-frame)) for a connection
