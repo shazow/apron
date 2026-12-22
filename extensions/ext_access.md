@@ -41,34 +41,40 @@ such as an announcements room where only admins post and everyone can react.
 ```ts
 class Access {                  // room.ext.access
   rules?: Rules = {};           // who may write in this room
-  inherit?: Rules;              // the rules that new threads get
+  inherit?: Rules;              // the rules that new threads get; absent: a copy of rules
 }
 
-type Rules = {[kind: string]: Rule};  // by a kind in the table below, or "default"
+type Kind =
+  | "message"                   // new messages, and saves: edits, moves, and deletes (§4.4)
+  | "reactions"                 // changes to the user's reactions (§4.7)
+  | "room_set";                 // edits to the room (§4.2.4), and starting a thread
+
+// "default" applies to each kind without a rule of its own; without either, every user matches
+type Rules = {[kind in Kind | "default"]?: Rule};
 
 class Rule {                    // a user matches if either list matches
-  roles?: string[] = [];        // roles (§3.3.4), or "*" for every user
+  roles?: string[] = [];        // roles (§3.3.4); "*" matches every user
   user_ids?: string[] = [];
+}
+
+class Refusal {                 // error.data.ext.access, when the server refuses a write
+  kind: Kind;                   // the kind of the refused write
 }
 ```
 
-| kind        | covers                                                                                                             |
-|-------------|--------------------------------------------------------------------------------------------------------------------|
-| `message`   | new messages and saves ([§4.4](../PROTOCOL.md#44-edit))                                                            |
-| `reactions` | changes to the user's reactions ([§4.7](../PROTOCOL.md#47-reactions))                                              |
-| `room_set`  | edits to the room ([§4.2.4](../PROTOCOL.md#424-creating-and-editing)), and starting a thread ([Threads](#threads)) |
-
 - The rule for a write is the room's rule for its kind, or else `default`.
   Without either, every user matches.
-- `default` covers only writes of the kinds in the table.
-- The server refuses a write by a user who does not match its rule with
-  `denied`. The error's `data.ext.access.kind` is the kind of the write.
+- `default` covers only writes of a `Kind`.
+- The server refuses a write by a user who does not match its rule. The error
+  is `denied`, with a `Refusal`.
 - `"*"` in `roles` also matches users without roles. Servers MUST NOT use
   `"*"` in `user_ids`, or assign it as a role.
-- A move needs a match for `message` in both rooms.
+- A move ([§4.4](../PROTOCOL.md#44-edit)) needs a match for `message` in both
+  rooms.
 - These writes do not need a match:
   - A user deletes their own message.
-  - A user only removes their own reactions.
+  - A user only removes their own reactions
+    ([§4.7](../PROTOCOL.md#47-reactions)).
   - A user saves what [`ext:editors`](ext_editors.md) lets them save.
 - A match does not replace the server's other permissions, such as `write` in
   [`ext:permissions`](ext_permissions.md).
@@ -104,8 +110,9 @@ class Rule {                    // a user matches if either list matches
 - A new thread gets a copy of its parent's `inherit` as its `rules`. If
   `inherit` is absent, it gets a copy of its parent's `rules` instead.
 - An empty `inherit` is not absent: new threads then have no rules.
-- Starting a thread is a `room_set` in the new thread. The server checks it
-  against the `rules` that the thread would get.
+- Starting a thread is a `room_set`
+  ([§4.2.4](../PROTOCOL.md#424-creating-and-editing)) in the new thread. The
+  server checks it against the `rules` that the thread would get.
 - A later change to the parent's `access` does not change the thread's.
 
 ## Setting the rules
