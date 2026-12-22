@@ -2,8 +2,8 @@
 
 Adds the user's permissions to `you` ([§3.3](../PROTOCOL.md#33-identity)), so
 that clients offer only the controls that the user may use. Roles
-([§3.3.4](../PROTOCOL.md#334-roles)) are labels only, so clients cannot learn
-permissions from them.
+([§3.3.4](../PROTOCOL.md#334-roles)) by themselves give no permissions, so
+clients cannot learn permissions from roles alone.
 
 ```jsonc
 // a guest who only reads
