@@ -44,29 +44,24 @@ class Access {                  // room.ext.access
   inherit?: Rules;              // the rules that new threads get; absent: a copy of rules
 }
 
-type Kind =
-  | "message"                   // new messages, and saves: edits, moves, and deletes (§4.4)
-  | "reactions"                 // changes to the user's reactions (§4.7)
-  | "room_set";                 // edits to the room (§4.2.4), and starting a thread
-
-// "default" applies to each kind without a rule of its own; without either, every user matches
-type Rules = {[kind in Kind | "default"]?: Rule};
-
-class Rule {                    // a user matches if either list matches
-  roles?: string[] = [];        // roles (§3.3.4); "*" matches every user
-  user_ids?: string[] = [];
-}
-
-class Refusal {                 // error.data.ext.access, when the server refuses a write
-  kind: Kind;                   // the kind of the refused write
-}
+type Rules = {
+  [kind in
+    | "message"                 // new messages, and saves: edits, moves, and deletes (§4.4)
+    | "reactions"               // changes to the user's reactions (§4.7)
+    | "room_set"                // edits to the room (§4.2.4), and starting a thread
+    | "default"                 // each kind above without a rule of its own; absent: every user matches
+  ]?: {                         // a rule: a user matches if either list matches
+    roles?: string[] = [];      // roles (§3.3.4); "*" matches every user
+    user_ids?: string[] = [];
+  }
+};
 ```
 
 - The rule for a write is the room's rule for its kind, or else `default`.
   Without either, every user matches.
-- `default` covers only writes of a `Kind`.
+- `default` covers only writes, of the other kinds in `Rules`.
 - The server refuses a write by a user who does not match its rule. The error
-  is `denied`, with a `Refusal`.
+  is `denied`, and its `data.ext.access.kind` is the kind of the write.
 - `"*"` in `roles` also matches users without roles. Servers MUST NOT use
   `"*"` in `user_ids`, or assign it as a role.
 - A move ([§4.4](../PROTOCOL.md#44-edit)) needs a match for `message` in both
