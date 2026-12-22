@@ -22,7 +22,7 @@ such as an announcements room where only admins post and everyone can react.
             "default": {"roles": ["admin"], "user_ids": ["alice"]},
             "reactions": {"roles": ["*"]}
           },
-          "thread_rules": {
+          "inherit": {
             "default": {"roles": ["admin"], "user_ids": ["alice"]},
             "message": {"roles": ["*"]},
             "reactions": {"roles": ["*"]}
@@ -41,7 +41,7 @@ such as an announcements room where only admins post and everyone can react.
 ```ts
 class Access {                  // room.ext.access
   rules?: Rules = {};           // who may write in this room
-  thread_rules?: Rules;         // the rules that new threads get
+  inherit?: Rules;              // the rules that new threads get
 }
 
 type Rules = {[kind: string]: Rule};  // by a kind in the table below, or "default"
@@ -89,7 +89,7 @@ class Rule {                    // a user matches if either list matches
   "latest_log_id": "1724803600000", "history_log_id": "1724800000000",
   "ext": {"access": {
     "rules": {"default": {"roles": ["admin"]}},
-    "thread_rules": {"default": {"roles": ["*"]}}
+    "inherit": {"default": {"roles": ["*"]}}
   }}
 }
 // a thread that Bob started in it
@@ -101,9 +101,9 @@ class Rule {                    // a user matches if either list matches
 }
 ```
 
-- A new thread gets a copy of its parent's `thread_rules` as its `rules`. If
-  `thread_rules` is absent, it gets a copy of its parent's `rules` instead.
-- An empty `thread_rules` is not absent: new threads then have no rules.
+- A new thread gets a copy of its parent's `inherit` as its `rules`. If
+  `inherit` is absent, it gets a copy of its parent's `rules` instead.
+- An empty `inherit` is not absent: new threads then have no rules.
 - Starting a thread is a `room_set` in the new thread. The server checks it
   against the `rules` that the thread would get.
 - A later change to the parent's `access` does not change the thread's.
