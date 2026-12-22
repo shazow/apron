@@ -119,6 +119,9 @@ class Rule {                    // a user matches if either list matches
   `"*"`. (Otherwise operators could lock themselves out.)
 - When a user's `user_id` changes ([§3.3.3](../PROTOCOL.md#333-changes)), the
   server updates the rules that list it.
+- Suggested convention: only admins and moderators change keys other than
+  `access` in the `ext` of an existing room, even where the rules let other
+  users edit the room. (Other extensions can keep settings there.)
 
 ## Clients
 
