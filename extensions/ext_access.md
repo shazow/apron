@@ -133,3 +133,53 @@ type Rules = {
 - Where clients do not offer to post, they SHOULD show who can. They still
   offer commands.
 - Without the extension, clients offer every write, and handle `denied`.
+
+## Examples
+
+Each example is the `ext.access` of a room. The last one is of a thread.
+
+```jsonc
+// read-only: everyone reacts, and only admins post, start threads, and edit the room
+"access": {
+  "rules": {"default": {"roles": ["admin"]}, "reactions": {"roles": ["*"]}}
+}
+
+// selected posters: admins and Alice post, only admins edit the room and start threads, and everyone reacts
+"access": {
+  "rules": {
+    "default": {"roles": ["admin"]},
+    "message": {"roles": ["admin"], "user_ids": ["alice"]},
+    "reactions": {"roles": ["*"]}
+  }
+}
+
+// announcements with open discussion: only admins post and start threads, everyone reacts, and everyone replies in threads
+"access": {
+  "rules": {"default": {"roles": ["admin"]}, "reactions": {"roles": ["*"]}},
+  "inherit": {
+    "default": {"roles": ["admin"]},
+    "message": {"roles": ["*"]},
+    "reactions": {"roles": ["*"]}
+  }
+}
+
+// threads only: only admins write in the room, and everyone starts threads and writes in them
+"access": {
+  "rules": {"default": {"roles": ["admin"]}},
+  "inherit": {"default": {"roles": ["*"]}}
+}
+
+// locked: only admins write, and new threads get a copy of these rules
+"access": {
+  "rules": {"default": {"roles": ["admin"]}}
+}
+
+// one open thread in a locked room, after an admin changes the thread's rules: everyone posts and reacts in it
+"access": {
+  "rules": {
+    "default": {"roles": ["admin"]},
+    "message": {"roles": ["*"]},
+    "reactions": {"roles": ["*"]}
+  }
+}
+```
