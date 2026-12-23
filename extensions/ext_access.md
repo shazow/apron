@@ -57,11 +57,14 @@ type Rules = {
 };
 ```
 
+- The rules tell clients which refusals to expect. What the server allows is
+  server policy.
 - The rule for a write is the room's rule for its kind, or else `default`.
   Without either, every user matches.
+- A kind's own rule replaces `default`, and does not add to it.
 - `default` covers only writes, of the other kinds in `Rules`.
-- The server refuses a write by a user who does not match its rule. The error
-  is `denied`, and its `data.ext.access.kind` is the kind of the write.
+- When the server refuses a write because the user does not match the rule,
+  the error is `denied`. Its `data.ext.access.kind` is the kind of the write.
 - `"*"` in `roles` also matches users without roles. Servers MUST NOT use
   `"*"` in `user_ids`, or assign it as a role.
 - A move ([§4.4](../PROTOCOL.md#44-edit)) needs a match for `message` in both
@@ -71,6 +74,8 @@ type Rules = {
   - A user only removes their own reactions
     ([§4.7](../PROTOCOL.md#47-reactions)).
   - A user saves what [`ext:editors`](ext_editors.md) lets them save.
+  - A user makes a change that the server allows as moderation, such as
+    deleting or moving another user's message.
 - A match does not replace the server's other permissions, such as `write` in
   [`ext:permissions`](ext_permissions.md).
 - The rules do not cover reading or joining a room. `private`
@@ -128,8 +133,8 @@ type Rules = {
 ## Clients
 
 - Clients compare the `roles` and `user_id` in `you`
-  ([§3.3](../PROTOCOL.md#33-identity)) with the rules, and offer only the
-  writes that the rules allow.
+  ([§3.3](../PROTOCOL.md#33-identity)) with the rules. They offer only the
+  writes whose rule the user matches, and the writes that do not need a match.
 - Where clients do not offer to post, they SHOULD show who can. They still
   offer commands.
 - Without the extension, clients offer every write, and handle `denied`.
