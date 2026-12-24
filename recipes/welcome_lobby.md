@@ -40,10 +40,15 @@ handle.
      objects ([§3.3.4](../PROTOCOL.md#334-roles)), as it adds `waiting` and
      `welcomed` (step 4). Guests choose their names, so a guest can take a
      member's name. The role shows that it is a guest (Clients, below).
+   - When a restricted user joins the lobby or one of its threads, the
+     server sends the room's other members a `user` notification whose `new`
+     is the user's current object, with its roles
+     ([§3.3.3](../PROTOCOL.md#333-changes)), as on a welcome (step 6). So
+     others can tell newcomers apart as they arrive.
    - The server logs a guest's joins and leaves of the lobby as memberships
      ([§4.2.2](../PROTOCOL.md#422-membership)), so that moderators see
      newcomers arrive before they post.
-   - The server does not share the lobby with other servers
+   - The server does not share the lobby or its threads with other servers
      ([Trusted federation](trusted_federation.md)), so that what newcomers
      post stays on the server.
    - Nothing in the lobby refers to a room outside it. The server refuses a
@@ -291,13 +296,17 @@ was closed.
 A server can offer the lobby as one of three access modes:
 
 - **Public**: guests see every room that is not private
-  ([§4.2.4](../PROTOCOL.md#424-creating-and-editing)), as usual.
+  ([§4.2.4](../PROTOCOL.md#424-creating-and-editing)), as usual. The server
+  need not give them the role `guest`.
 - **Lobby**: this recipe.
 - **Private**: no guests, and no scheme makes an account by itself. New
-  people come in only with an invite, such as an invite token
+  people come in with an invite, such as an invite token
   ([Appendix B.3](../PROTOCOL.md#b3-an-invite-token-signs-up-several-people)).
-  `/welcome` lets in waiting accounts from an earlier lobby. Before sign-in,
-  the `server` frame holds only what signing in needs.
+  A server can also let in identities that its configuration lists, such as
+  in an allowlist, or with a role such as `admin`. These identities sign in
+  with a scheme in `auth`, so `signup` need not list it, also in a closed
+  lobby. `/welcome` lets in waiting accounts from an earlier lobby. Before
+  sign-in, the `server` frame holds only what signing in needs.
 
 A closed lobby is private for newcomers, while waiting accounts keep their
 place. Invites work in every mode, and make members.
