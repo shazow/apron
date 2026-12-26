@@ -75,7 +75,8 @@ type Rules = {
 - `write` does not cover `read`. A `write` rule alone leaves a room visible to
   everyone, so a room that only moderators may see needs a `read` rule.
 - When the server refuses a write because the user does not match the rule,
-  the error is `denied`. Its `data.ext.access.kind` is the kind of the write.
+  the error is `denied`. Its `data.ext.access.kind` is the kind of the write,
+  and its `message` says who may make it, for people.
 - `"*"` in `roles` also matches users without roles. Servers MUST NOT use
   `"*"` in `user_ids`, or assign it as a role.
 - A move ([§4.4](../PROTOCOL.md#44-edit)) needs a match for `message` in both
@@ -154,8 +155,13 @@ type Rules = {
   them into each of its threads with `follow_parent: true`.
 - When the server sets a thread's own `rules`, such as at an admin's request,
   it removes `follow_parent`.
-- When the server sets `follow_parent` to `true` again, it copies the parent's
-  current rules for new threads into the thread.
+- A change that sets `follow_parent: true` without `rules` makes the thread
+  follow its parent again. The server copies the parent's current rules for
+  new threads into the thread.
+- The server refuses a change that sets both a thread's `rules` and
+  `follow_parent: true`, unless those `rules` are the parent's current rules
+  for new threads. The error says to leave out `follow_parent` to set the
+  thread's own rules, or to leave out `rules` to follow the parent.
 - Clients MAY show whether a thread follows its parent.
 
 ## Setting the rules
