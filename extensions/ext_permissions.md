@@ -17,6 +17,7 @@ class Permissions {               // you.ext.permissions
   write?: boolean = true;         // may send the requests of the write row of ext:limits
   add_members?: boolean = false;  // may send room_join with a user_id, in any room
   move_any?: boolean = false;     // may move other users' messages
+  move_rooms?: boolean = false;   // may move threads (§4.2.4)
 }
 ```
 

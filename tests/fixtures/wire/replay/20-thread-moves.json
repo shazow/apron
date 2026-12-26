@@ -1,0 +1,56 @@
+{
+  "format": 4,
+  "kind": "replay",
+  "name": "Thread moves",
+  "description": "A room_set with a new parent_room_id moves thread 104 from general into ops. The move's room record is in the thread's history and in the history of both parents. Clients install it by the replay rule from any source, so the thread is under ops whichever page arrives first, and an older record of the thread, live or in a page, cannot pull it back under general.",
+  "references": [
+    "PROTOCOL.md#2-identifiers",
+    "PROTOCOL.md#42-rooms",
+    "PROTOCOL.md#423-updates",
+    "PROTOCOL.md#424-creating-and-editing",
+    "PROTOCOL.md#431-a-rooms-log"
+  ],
+  "variants": [
+    {
+      "name": "live",
+      "steps": [
+        {"receive":{"id":"rooms","result":{"joined":[{"room_id":"general","log_id":"100","title":"General","latest_log_id":"100","history_log_id":"100"},{"room_id":"ops","log_id":"101","title":"Ops","latest_log_id":"101","history_log_id":"101"}]}}},
+        {"receive":{"method":"room_update","params":{"updated":[{"room_id":"104","log_id":"104","parent_room_id":"general","title":"Deploy","latest_log_id":"104","history_log_id":"104"}]}}},
+        {"expect":{"rooms":[{"room_id":"104","log_id":"104","parent_room_id":"general","title":"Deploy","messages":[]},{"room_id":"general","log_id":"100","title":"General","messages":[]},{"room_id":"ops","log_id":"101","title":"Ops","messages":[]}]}},
+        {"receive":{"method":"room_update","params":{"updated":[{"room_id":"104","log_id":"106","prev_log_id":"104","parent_room_id":"ops","title":"Deploy","latest_log_id":"106","history_log_id":"104"}]}}},
+        {"expect":{"rooms":[{"room_id":"104","log_id":"106","parent_room_id":"ops","title":"Deploy","messages":[]},{"room_id":"general","log_id":"100","title":"General","messages":[]},{"room_id":"ops","log_id":"101","title":"Ops","messages":[]}]}},
+        {"receive":{"method":"room_update","params":{"updated":[{"room_id":"104","log_id":"104","parent_room_id":"general","title":"Deploy","latest_log_id":"104","history_log_id":"104"}]}}}
+      ]
+    },
+    {
+      "name": "previous parent's history",
+      "steps": [
+        {"receive":{"id":"rooms","result":{"joined":[{"room_id":"ops","log_id":"101","title":"Ops","latest_log_id":"106","history_log_id":"101"}]}}},
+        {"receive":{"id":"history-general","result":{"rooms":[{"room_id":"general","log_id":"100","title":"General"},{"room_id":"104","log_id":"106","prev_log_id":"104","parent_room_id":"ops","title":"Deploy"}],"first_log_id":"100","last_log_id":"106","more":false,"latest_log_id":"106","history_log_id":"100"}}},
+        {"receive":{"id":"history-thread","result":{"rooms":[{"room_id":"104","log_id":"104","parent_room_id":"general","title":"Deploy"}],"first_log_id":"104","last_log_id":"105","more":true,"latest_log_id":"106","history_log_id":"104"}}}
+      ]
+    },
+    {
+      "name": "new parent's history",
+      "steps": [
+        {"receive":{"id":"history-thread","result":{"rooms":[{"room_id":"104","log_id":"104","parent_room_id":"general","title":"Deploy"}],"first_log_id":"104","last_log_id":"105","more":true,"latest_log_id":"106","history_log_id":"104"}}},
+        {"receive":{"id":"rooms","result":{"joined":[{"room_id":"general","log_id":"100","title":"General","latest_log_id":"106","history_log_id":"100"}]}}},
+        {"receive":{"id":"history-ops","result":{"rooms":[{"room_id":"ops","log_id":"101","title":"Ops"},{"room_id":"104","log_id":"106","prev_log_id":"104","parent_room_id":"ops","title":"Deploy"}],"first_log_id":"101","last_log_id":"106","more":false,"latest_log_id":"106","history_log_id":"101"}}}
+      ]
+    },
+    {
+      "name": "thread's history",
+      "steps": [
+        {"receive":{"id":"rooms","result":{"joined":[{"room_id":"general","log_id":"100","title":"General","latest_log_id":"106","history_log_id":"100"},{"room_id":"ops","log_id":"101","title":"Ops","latest_log_id":"106","history_log_id":"101"}]}}},
+        {"receive":{"id":"history-thread","result":{"rooms":[{"room_id":"104","log_id":"104","parent_room_id":"general","title":"Deploy"},{"room_id":"104","log_id":"106","prev_log_id":"104","parent_room_id":"ops","title":"Deploy"}],"first_log_id":"104","last_log_id":"106","more":false,"latest_log_id":"106","history_log_id":"104"}}}
+      ]
+    }
+  ],
+  "expected": {
+    "rooms": [
+      {"room_id":"104","log_id":"106","parent_room_id":"ops","title":"Deploy","messages":[]},
+      {"room_id":"general","log_id":"100","title":"General","messages":[]},
+      {"room_id":"ops","log_id":"101","title":"Ops","messages":[]}
+    ]
+  }
+}

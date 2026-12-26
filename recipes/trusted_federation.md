@@ -490,6 +490,9 @@ class Remote {                  // user.ext.remote, message.ext.remote, room.ext
 - The server joins the link to each thread of a room that the link has
   joined, when every member of the room can see the thread: to the threads
   that exist when the link joins, and to each new one.
+- The server refuses to move a thread into or out of a room that a link has
+  joined ([§4.2.4](../PROTOCOL.md#424-creating-and-editing)), because a mirror
+  keeps each thread under the mirror room where it started.
 - A link's connection can close at any time. Nothing that the server keeps
   depends on it.
 - When a link leaves a room, or another user removes it, the server also

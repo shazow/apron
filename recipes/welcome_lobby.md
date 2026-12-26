@@ -52,9 +52,9 @@ handle.
      ([Trusted federation](trusted_federation.md)), so that what newcomers
      post stays on the server.
    - Nothing in the lobby refers to a room outside it. The server refuses a
-     move into or out of the lobby, and a reply in the lobby to a message
-     outside it, with `denied`. A reply in another room can quote a message in
-     the lobby.
+     move of a message or a thread into or out of the lobby, and a reply in the
+     lobby to a message outside it, with `denied`. A reply in another room can
+     quote a message in the lobby.
 3. **The lobby's description tells newcomers what to do.** When the server
    sets no `description` of its own, it uses the lobby's description in the
    `server` frame ([§3.1](../PROTOCOL.md#31-server-frame)) for a connection
