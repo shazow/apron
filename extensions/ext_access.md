@@ -55,31 +55,31 @@ admins post and everyone can react.
 
 ```ts
 class Access {                  // room.ext.access
-  rules?: Rules = {};           // who may see and write in this room
-  child_rules?: Rules;          // the rules that new threads get; absent: a copy of rules (Threads)
-  follow_parent?: boolean = false;  // on a thread: whether it gets changes to the parent's rules for new threads (Threads)
+  rules?: Rules = {};
+  child_rules?: Rules;          // copied into new threads as their rules; absent: rules (Threads)
+  follow_parent?: boolean = false;  // on a thread: gets later changes to the parent's child_rules
 }
 
 type Rules = {
   [kind in
-    | "read"                    // seeing the room, and joining it (Reading)
+    | "read"                    // seeing and joining the room (Reading)
     | "write"                   // every write, except where a rule below replaces it
 
     // kinds of write
-    | "message"                 // new messages, and saves: edits, moves, and deletes (§4.4)
-    | "reactions"               // changes to the user's reactions (§4.7)
-    | "room_set"                // edits to the room (§4.2.4), and starting a thread
+    | "message"                 // also edits, moves, and deletes (§4.4)
+    | "reactions"
+    | "room_set"                // also starting a thread (§4.2.4)
 
-    // field rules: servers MAY support them (Field rules)
-    | "message.body.mentions"   // mentions (§3.5.5)
-    | "message.body.embeds"     // embeds, such as uploads (§4.8)
-    | "message.reply_to"        // replies (§3.5.4)
-    | "message.ext"             // a message's ext (§4.13)
-    | "room_set.title"          // the room's title
-    | "room_set.description"    // the room's description
-    | "room_set.ext"            // the room's ext (§4.13)
-  ]?: {                         // a rule: a user matches if either list matches
-    roles?: string[] = [];      // roles (§3.3.4); "*" matches every user
+    // Narrow field access control, servers MAY implement these
+    | "message.body.mentions"
+    | "message.body.embeds"
+    | "message.reply_to"
+    | "message.ext"
+    | "room_set.title"
+    | "room_set.description"
+    | "room_set.ext"
+  ]?: {                         // a user matches if either list matches
+    roles?: string[] = [];      // "*" matches every user
     user_ids?: string[] = [];
   }
 };
