@@ -27,6 +27,9 @@ Each extension has its own file in [extensions/](extensions/):
 - [`ext:permissions`](extensions/ext_permissions.md): Adds the user's
   permissions to `you` ([§3.3](PROTOCOL.md#33-identity)), so that clients offer
   only the controls that the user may use.
+- [`ext:access`](extensions/ext_access.md) (draft): Adds rules for who may write
+  in a room ([§3.4](PROTOCOL.md#34-rooms)), such as an announcements room where
+  only admins post and everyone can react.
 - [`ext:command_list`](extensions/ext_command_list.md): Adds the
   `ext:command_list` request, which returns the commands
   ([§4.1](PROTOCOL.md#41-command)) that the user can use.

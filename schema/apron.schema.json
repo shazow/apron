@@ -55,7 +55,7 @@
           "type": "string"
         },
         "roles": {
-          "description": "Server-defined labels for display (§3.3).",
+          "description": "Server-defined labels (§3.3.4).",
           "type": "array",
           "items": {
             "type": "string"

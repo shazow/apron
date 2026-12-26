@@ -627,7 +627,8 @@ labels such as `"admin"`, `"moderator"`, or `"trusted"`. Suggested convention:
 
 - Clients show roles separately from the name, such as badges. They show
   unknown roles as written.
-- Roles are only for display, and give no permissions on the client.
+- Roles by themselves give no permissions on the client. An extension can
+  define rules that refer to roles.
 - A role change is a `user` notification, like any profile change.
 
 ```jsonc
@@ -3277,8 +3278,9 @@ server.
 - Clients show the server's address with its `title` where the user signs in
   or picks a server ([§3.1](#31-server-frame)). So a server cannot pass as
   another server by copying its title and avatar.
-- `roles` are labels for display only ([§3.3.4](#334-roles)). The server
-  enforces all permissions.
+- `roles` are labels that give no permissions by themselves
+  ([§3.3.4](#334-roles)). The server enforces all permissions, also where an
+  extension's rules refer to roles.
 - `user_id`s that start with `~` are reserved for system identities, and the
   suggested convention keeps `@` and `:` out of the IDs that users choose
   ([Appendix A.3](#a3-prefixes-in-text)). So no user can pose as the server, a
