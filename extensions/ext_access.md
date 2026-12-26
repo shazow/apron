@@ -43,6 +43,7 @@ admins post and everyone can react.
 class Access {                  // room.ext.access
   rules?: Rules = {};           // who may see and write in this room
   inherit?: Rules;              // the rules that new threads get; absent: a copy of rules
+  follow_parent?: boolean = false;  // on a thread: whether it gets changes to the parent's rules for new threads (Threads)
 }
 
 type Rules = {
@@ -84,14 +85,12 @@ type Rules = {
     ([§4.7](../PROTOCOL.md#47-reactions)).
   - A user saves what [`ext:editors`](ext_editors.md) lets them save.
   - A user makes a change that the server allows as moderation, such as
-    deleting or moving another user's message.
+    deleting or moving another user's message (`delete_any` and `move_any` in
+    [`ext:permissions`](ext_permissions.md)).
 - A match does not replace the server's other permissions, such as `write` in
   [`ext:permissions`](ext_permissions.md).
 - The rules do not cover `command`. The server applies them to what a command
   writes as the user.
-- If a later version splits a kind, the new kind falls back to the old kind
-  before `default`. (Otherwise the new kind could be open in rooms that
-  restrict the old one.)
 
 ## Reading
 
@@ -139,7 +138,7 @@ type Rules = {
   "room_id": "1724803700000", "log_id": "1724803700000",
   "parent_room_id": "projects", "title": "Garden",
   "latest_log_id": "1724803700001", "history_log_id": "1724803700000",
-  "ext": {"access": {"rules": {"default": {"roles": ["*"]}}}}
+  "ext": {"access": {"rules": {"default": {"roles": ["*"]}}, "follow_parent": true}}
 }
 ```
 
@@ -149,8 +148,14 @@ type Rules = {
 - Starting a thread is a `room_set`
   ([§4.2.4](../PROTOCOL.md#424-creating-and-editing)) in the new thread. The
   server checks it against the `rules` that the thread would get.
-- A change to the parent's `access` does not change the rules of its existing
-  threads. The server MAY still change them, such as when an admin asks.
+- A new thread has `follow_parent: true`.
+- When the rules that the parent gives new threads change, the server copies
+  them into each of its threads with `follow_parent: true`.
+- When the server sets a thread's own `rules`, such as at an admin's request,
+  it removes `follow_parent`.
+- When the server sets `follow_parent` to `true` again, it copies the parent's
+  current rules for new threads into the thread.
+- Clients MAY show whether a thread follows its parent.
 
 ## Setting the rules
 
