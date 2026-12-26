@@ -52,7 +52,13 @@ type Rules = {
     | "message"                 // new messages, and saves: edits, moves, and deletes (§4.4)
     | "reactions"               // changes to the user's reactions (§4.7)
     | "room_set"                // edits to the room (§4.2.4), and starting a thread
-    | `${"message" | "room_set"}.${string}`  // one field of a write, such as "room_set.title"
+    | "message.body.mentions"   // mentions (§3.5.5)
+    | "message.body.embeds"     // embeds, such as uploads (§4.8)
+    | "message.reply_to"        // replies (§3.5.4)
+    | "message.ext"             // a message's ext (§4.13)
+    | "room_set.title"          // the room's title
+    | "room_set.description"    // the room's description
+    | "room_set.ext"            // the room's ext (§4.13)
     | "write"                   // each write without a rule of its own; absent: every user matches
   ]?: {                         // a rule: a user matches if either list matches
     roles?: string[] = [];      // roles (§3.3.4); "*" matches every user
@@ -64,7 +70,7 @@ type Rules = {
 - The rules tell clients which refusals to expect. What the server allows is
   server policy.
 - A field rule's key is the kind, a dot, and the path of a client field of the
-  request, such as `room_set.title` or `message.body.embeds`.
+  request. A later version can add field rules.
 - The rule for a write is the room's most specific rule for it: the rule for
   the field, then the rule for its kind, then `write`. Without any of them,
   every user matches.
