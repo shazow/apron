@@ -6,8 +6,9 @@ draft: true
 
 **Status**: Under consideration. Discussion and comments appreciated.
 
-Adds rules for who may write in a room ([§3.4](../PROTOCOL.md#34-rooms)),
-such as an announcements room where only admins post and everyone can react.
+Adds rules for who may see and write in a room
+([§3.4](../PROTOCOL.md#34-rooms)), such as an announcements room where only
+admins post and everyone can react.
 
 ```jsonc
 // <- an announcements room: admins and Alice post and start threads, and everyone reacts and replies in threads
@@ -40,16 +41,18 @@ such as an announcements room where only admins post and everyone can react.
 
 ```ts
 class Access {                  // room.ext.access
-  rules?: Rules = {};           // who may write in this room
+  rules?: Rules = {};           // who may see and write in this room
   inherit?: Rules;              // the rules that new threads get; absent: a copy of rules
 }
 
 type Rules = {
   [kind in
+    | "read"                    // seeing the room, and joining it (Reading)
     | "message"                 // new messages, and saves: edits, moves, and deletes (§4.4)
     | "reactions"               // changes to the user's reactions (§4.7)
     | "room_set"                // edits to the room (§4.2.4), and starting a thread
-    | "default"                 // each kind above without a rule of its own; absent: every user matches
+    | `${"message" | "room_set"}.${string}`  // one field of a write, such as "room_set.title"
+    | "default"                 // each write without a rule of its own; absent: every user matches
   ]?: {                         // a rule: a user matches if either list matches
     roles?: string[] = [];      // roles (§3.3.4); "*" matches every user
     user_ids?: string[] = [];
@@ -59,10 +62,16 @@ type Rules = {
 
 - The rules tell clients which refusals to expect. What the server allows is
   server policy.
-- The rule for a write is the room's rule for its kind, or else `default`.
-  Without either, every user matches.
-- A kind's own rule replaces `default`, and does not add to it.
-- `default` covers only writes, of the other kinds in `Rules`.
+- A field rule's key is the kind, a dot, and the path of a client field of the
+  request, such as `room_set.title` or `message.body.embeds`.
+- The rule for a write is the room's most specific rule for it: the rule for
+  the field, then the rule for its kind, then `default`. Without any of them,
+  every user matches.
+- A more specific rule replaces the less specific ones, and does not add to
+  them.
+- A write that sets several fields needs a match for each of them. Otherwise
+  the server refuses all of it.
+- `default` covers only writes. It does not cover `read`.
 - When the server refuses a write because the user does not match the rule,
   the error is `denied`. Its `data.ext.access.kind` is the kind of the write.
 - `"*"` in `roles` also matches users without roles. Servers MUST NOT use
@@ -78,13 +87,40 @@ type Rules = {
     deleting or moving another user's message.
 - A match does not replace the server's other permissions, such as `write` in
   [`ext:permissions`](ext_permissions.md).
-- The rules do not cover reading or joining a room. `private`
-  ([§4.2.4](../PROTOCOL.md#424-creating-and-editing)) restricts both.
 - The rules do not cover `command`. The server applies them to what a command
   writes as the user.
 - If a later version splits a kind, the new kind falls back to the old kind
   before `default`. (Otherwise the new kind could be open in rooms that
   restrict the old one.)
+
+## Reading
+
+```jsonc
+// a room that only admins, moderators, and Alice see and join; Bob's room_list leaves it out
+{
+  "room_id": "mods", "log_id": "1724803600000", "title": "Mods",
+  "latest_log_id": "1724803600000", "history_log_id": "1724800000000",
+  "ext": {"access": {"rules": {"read": {"roles": ["admin", "moderator"], "user_ids": ["alice"]}}}}
+}
+```
+
+- A room is hidden from a user who does not match its `read` rule. The server
+  leaves it out of the user's listings, history, deliveries, and pushes.
+- The server refuses every write by such a user in the room, even one that
+  does not need a match.
+- A user who matches can see the room and join it, unless it has
+  `private: true`.
+- On a room with `private: true`
+  ([§4.2.4](../PROTOCOL.md#424-creating-and-editing)), a user also needs a
+  match to see the room or be added to it.
+- A room without a `read` rule is as visible as without the extension.
+- When a user stops matching, such as after losing a role, the server sends
+  `room_update` with the room in `left` ([§4.2.3](../PROTOCOL.md#423-updates)).
+- A user who cannot see a room cannot see its threads, whatever the threads'
+  rules say.
+- The server sends a `read` rule only on a room where it hides the room as
+  above. (Otherwise clients would tell users that the room is hidden when it
+  is not.)
 
 ## Threads
 
@@ -113,7 +149,8 @@ type Rules = {
 - Starting a thread is a `room_set`
   ([§4.2.4](../PROTOCOL.md#424-creating-and-editing)) in the new thread. The
   server checks it against the `rules` that the thread would get.
-- A later change to the parent's `access` does not change the thread's.
+- A change to the parent's `access` does not change the rules of its existing
+  threads. The server MAY still change them, such as when an admin asks.
 
 ## Setting the rules
 
@@ -179,6 +216,20 @@ Each example is the `ext.access` of a room. The last one is of a thread.
 // locked: only admins write, and new threads get a copy of these rules
 "access": {
   "rules": {"default": {"roles": ["admin"]}}
+}
+
+// hidden: only admins, moderators, and Alice see the room and join it, and each of them may write
+"access": {
+  "rules": {"read": {"roles": ["admin", "moderator"], "user_ids": ["alice"]}}
+}
+
+// read-only, where moderators can also change the title
+"access": {
+  "rules": {
+    "default": {"roles": ["admin"]},
+    "room_set.title": {"roles": ["admin", "moderator"]},
+    "reactions": {"roles": ["*"]}
+  }
 }
 
 // one open thread in a locked room, after an admin changes the thread's rules: everyone posts and reacts in it
