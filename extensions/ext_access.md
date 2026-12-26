@@ -119,8 +119,10 @@ type Rules = {
 
 - Only the server sets `access`. It ignores `ext.access` in a `room_set`
   request. (Otherwise any user who may edit the room could change its rules.)
-- How admins set the rules is server policy, such as a command
-  ([§4.1](../PROTOCOL.md#41-command)).
+- Who sets the rules, and how, is server policy. Suggested convention: admins,
+  and moderators where the room's `room_set` rule lists them, use the command
+  ([§4.1](../PROTOCOL.md#41-command)) `/room ext <key> [<json value>]`, such as
+  `/room ext access {"rules": …}`. Without a value, it shows the current one.
 - The server lists the role of its operators, such as `admin`
   ([§3.3.4](../PROTOCOL.md#334-roles)), in every rule that does not list
   `"*"`. (Otherwise operators could lock themselves out.)
