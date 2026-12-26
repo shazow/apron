@@ -11,24 +11,17 @@ Adds rules for who may see and write in a room
 admins post and everyone can react.
 
 ```jsonc
-// <- an announcements room: admins and Alice post and start threads, and everyone reacts and replies in threads
+// <- a read-only room: only admins write in it, and everyone reacts
 {
   "method": "room_update", "params": {
     "updated": [
       {
         "room_id": "news", "log_id": "1724803600000", "title": "News",
         "latest_log_id": "1724803600000", "history_log_id": "1724800000000",
-        "ext": {"access": {
-          "rules": {
-            "write": {"roles": ["admin"], "user_ids": ["alice"]},
-            "reactions": {"roles": ["*"]}
-          },
-          "child_rules": {
-            "write": {"roles": ["admin"], "user_ids": ["alice"]},
-            "message": {"roles": ["*"]},
-            "reactions": {"roles": ["*"]}
-          }
-        }}
+        "ext": {"access": {"rules": {
+          "write": {"roles": ["admin"]},
+          "reactions": {"roles": ["*"]}
+        }}}
       }
     ]
   }
@@ -36,22 +29,46 @@ admins post and everyone can react.
 // -> Bob posts in it
 {"method": "message", "id": "c80", "params": {"room_id": "news", "body": {"text": "Congratulations!"}}}
 // <-
-{"id": "c80", "error": {"code": -32001, "message": "Only admins and Alice can post in News", "data": {"ext": {"access": {"kind": "message"}}}}}
+{"id": "c80", "error": {"code": -32001, "message": "Only admins can post in News", "data": {"ext": {"access": {"kind": "message"}}}}}
+```
+
+```jsonc
+// a more complete room: admins and Alice post in it, moderators can also change its title,
+// everyone reacts, and everyone replies in the threads that admins and Alice start
+{
+  "room_id": "news", "log_id": "1724803600000", "title": "News",
+  "latest_log_id": "1724803600000", "history_log_id": "1724800000000",
+  "ext": {"access": {
+    "rules": {
+      "write": {"roles": ["admin"], "user_ids": ["alice"]},
+      "reactions": {"roles": ["*"]},
+      "room_set.title": {"roles": ["admin", "moderator"], "user_ids": ["alice"]}
+    },
+    "child_rules": {
+      "write": {"roles": ["admin"], "user_ids": ["alice"]},
+      "message": {"roles": ["*"]},
+      "reactions": {"roles": ["*"]}
+    }
+  }}
+}
 ```
 
 ```ts
 class Access {                  // room.ext.access
   rules?: Rules = {};           // who may see and write in this room
-  child_rules?: Rules;          // the rules that new threads get; absent: a copy of rules
+  child_rules?: Rules;          // the rules that new threads get; absent: a copy of rules (Threads)
   follow_parent?: boolean = false;  // on a thread: whether it gets changes to the parent's rules for new threads (Threads)
 }
 
 type Rules = {
   [kind in
-    | "read"                    // seeing the room, and joining it (Reading)
+    | "write"                   // each write without a rule of its own; absent: every user matches
     | "message"                 // new messages, and saves: edits, moves, and deletes (§4.4)
     | "reactions"               // changes to the user's reactions (§4.7)
     | "room_set"                // edits to the room (§4.2.4), and starting a thread
+    | "read"                    // seeing the room, and joining it (Reading)
+
+    // field rules: servers MAY support them (Field rules)
     | "message.body.mentions"   // mentions (§3.5.5)
     | "message.body.embeds"     // embeds, such as uploads (§4.8)
     | "message.reply_to"        // replies (§3.5.4)
@@ -59,7 +76,6 @@ type Rules = {
     | "room_set.title"          // the room's title
     | "room_set.description"    // the room's description
     | "room_set.ext"            // the room's ext (§4.13)
-    | "write"                   // each write without a rule of its own; absent: every user matches
   ]?: {                         // a rule: a user matches if either list matches
     roles?: string[] = [];      // roles (§3.3.4); "*" matches every user
     user_ids?: string[] = [];
@@ -69,15 +85,9 @@ type Rules = {
 
 - The rules tell clients which refusals to expect. What the server allows is
   server policy.
-- A field rule's key is the kind, a dot, and the path of a client field of the
-  request. A later version can add field rules.
-- The rule for a write is the room's most specific rule for it: the rule for
-  the field, then the rule for its kind, then `write`. Without any of them,
-  every user matches.
-- A more specific rule replaces the less specific ones, and does not add to
-  them.
-- A write that sets several fields needs a match for each of them. Otherwise
-  the server refuses all of it.
+- The rule for a write is the rule for its kind. Without one, it is `write`.
+  Without either, every user matches.
+- A kind's rule replaces `write`, and does not add to it.
 - `write` does not cover `read`. A `write` rule alone leaves a room visible to
   everyone, so a room that only moderators may see needs a `read` rule.
 - When the server refuses a write because the user does not match the rule,
@@ -99,35 +109,6 @@ type Rules = {
   [`ext:permissions`](ext_permissions.md).
 - The rules do not cover `command`. The server applies them to what a command
   writes as the user.
-
-## Reading
-
-```jsonc
-// a room that only admins, moderators, and Alice see and join; Bob's room_list leaves it out
-{
-  "room_id": "mods", "log_id": "1724803600000", "title": "Mods",
-  "latest_log_id": "1724803600000", "history_log_id": "1724800000000",
-  "ext": {"access": {"rules": {"read": {"roles": ["admin", "moderator"], "user_ids": ["alice"]}}}}
-}
-```
-
-- A room is hidden from a user who does not match its `read` rule. The server
-  leaves it out of the user's listings, history, deliveries, and pushes.
-- The server refuses every write by such a user in the room, even one that
-  does not need a match.
-- A user who matches can see the room and join it, unless it has
-  `private: true`.
-- On a room with `private: true`
-  ([§4.2.4](../PROTOCOL.md#424-creating-and-editing)), a user also needs a
-  match to see the room or be added to it.
-- A room without a `read` rule is as visible as without the extension.
-- When a user stops matching, such as after losing a role, the server sends
-  `room_update` with the room in `left` ([§4.2.3](../PROTOCOL.md#423-updates)).
-- A user who cannot see a room cannot see its threads, whatever the threads'
-  rules say.
-- The server sends a `read` rule only on a room where it hides the room as
-  above. (Otherwise clients would tell users that the room is hidden when it
-  is not.)
 
 ## Threads
 
@@ -170,6 +151,46 @@ type Rules = {
   thread's own rules, or to leave out `rules` to follow the parent.
 - Clients MAY show whether a thread follows its parent.
 
+## Reading
+
+```jsonc
+// a room that only admins, moderators, and Alice see and join; Bob's room_list leaves it out
+{
+  "room_id": "mods", "log_id": "1724803600000", "title": "Mods",
+  "latest_log_id": "1724803600000", "history_log_id": "1724800000000",
+  "ext": {"access": {"rules": {"read": {"roles": ["admin", "moderator"], "user_ids": ["alice"]}}}}
+}
+```
+
+- A room is hidden from a user who does not match its `read` rule. The server
+  leaves it out of the user's listings, history, deliveries, and pushes.
+- The server refuses every write by such a user in the room, even one that
+  does not need a match.
+- A user who matches can see the room and join it, unless it has
+  `private: true`.
+- On a room with `private: true`
+  ([§4.2.4](../PROTOCOL.md#424-creating-and-editing)), a user also needs a
+  match to see the room or be added to it.
+- A room without a `read` rule is as visible as without the extension.
+- When a user stops matching, such as after losing a role, the server sends
+  `room_update` with the room in `left` ([§4.2.3](../PROTOCOL.md#423-updates)).
+- A user who cannot see a room cannot see its threads, whatever the threads'
+  rules say.
+- The server sends a `read` rule only on a room where it hides the room as
+  above. (Otherwise clients would tell users that the room is hidden when it
+  is not.)
+
+## Field rules
+
+- A server MAY support field rules. A field rule's key is the kind, a dot, and
+  the path of a client field of the request. A later version can add field
+  rules.
+- The rule for a write that sets a field is the field's rule. Without one, it
+  is the rule for the kind, then `write`.
+- A field's rule replaces the less specific rules, and does not add to them.
+- A write that sets several fields needs a match for each of them. Otherwise
+  the server refuses all of it.
+
 ## Setting the rules
 
 - Only the server sets `access`. It ignores `ext.access` in a `room_set`
@@ -178,6 +199,9 @@ type Rules = {
   and moderators where the room's `room_set` rule lists them, use the command
   ([§4.1](../PROTOCOL.md#41-command)) `/room ext <key> [<json value>]`, such as
   `/room ext access {"rules": …}`. Without a value, it shows the current one.
+- The server refuses a change to `access` that has a kind it does not
+  support, such as a field rule. (Otherwise clients would expect refusals that
+  do not happen.)
 - The server lists the role of its operators, such as `admin`
   ([§3.3.4](../PROTOCOL.md#334-roles)), in every rule that does not list
   `"*"`. (Otherwise operators could lock themselves out.)
@@ -198,9 +222,15 @@ type Rules = {
 
 ## Examples
 
-Each example is the `ext.access` of a room. The last one is of a thread.
+Each example is the `ext.access` of a room, from the simplest to the most
+complete. The last one is of a thread.
 
 ```jsonc
+// locked: only admins write, and new threads get a copy of these rules
+"access": {
+  "rules": {"write": {"roles": ["admin"]}}
+}
+
 // read-only: everyone reacts, and only admins post, start threads, and edit the room
 "access": {
   "rules": {"write": {"roles": ["admin"]}, "reactions": {"roles": ["*"]}}
@@ -215,6 +245,12 @@ Each example is the `ext.access` of a room. The last one is of a thread.
   }
 }
 
+// threads only: only admins write in the room, and everyone starts threads and writes in them
+"access": {
+  "rules": {"write": {"roles": ["admin"]}},
+  "child_rules": {"write": {"roles": ["*"]}}
+}
+
 // announcements with open discussion: only admins post and start threads, everyone reacts, and everyone replies in threads
 "access": {
   "rules": {"write": {"roles": ["admin"]}, "reactions": {"roles": ["*"]}},
@@ -225,23 +261,12 @@ Each example is the `ext.access` of a room. The last one is of a thread.
   }
 }
 
-// threads only: only admins write in the room, and everyone starts threads and writes in them
-"access": {
-  "rules": {"write": {"roles": ["admin"]}},
-  "child_rules": {"write": {"roles": ["*"]}}
-}
-
-// locked: only admins write, and new threads get a copy of these rules
-"access": {
-  "rules": {"write": {"roles": ["admin"]}}
-}
-
 // hidden: only admins, moderators, and Alice see the room and join it, and each of them may write
 "access": {
   "rules": {"read": {"roles": ["admin", "moderator"], "user_ids": ["alice"]}}
 }
 
-// read-only, where moderators can also change the title
+// read-only, where moderators can also change the title (a field rule)
 "access": {
   "rules": {
     "write": {"roles": ["admin"]},
