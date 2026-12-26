@@ -62,11 +62,13 @@ class Access {                  // room.ext.access
 
 type Rules = {
   [kind in
-    | "write"                   // each write without a rule of its own; absent: every user matches
+    | "read"                    // seeing the room, and joining it (Reading)
+    | "write"                   // every write, except where a rule below replaces it
+
+    // kinds of write
     | "message"                 // new messages, and saves: edits, moves, and deletes (§4.4)
     | "reactions"               // changes to the user's reactions (§4.7)
     | "room_set"                // edits to the room (§4.2.4), and starting a thread
-    | "read"                    // seeing the room, and joining it (Reading)
 
     // field rules: servers MAY support them (Field rules)
     | "message.body.mentions"   // mentions (§3.5.5)
