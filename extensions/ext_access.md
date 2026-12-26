@@ -142,8 +142,7 @@ type Rules = {
 - A new thread has `follow_parent: true`.
 - When the rules that the parent gives new threads change, the server copies
   them into each of its threads with `follow_parent: true`.
-- When the server sets a thread's own `rules`, such as at an admin's request,
-  it removes `follow_parent`.
+- A change that sets a thread's own `rules` removes `follow_parent`.
 - A change that sets `follow_parent: true` without `rules` makes the thread
   follow its parent again. The server copies the parent's current rules for
   new threads into the thread.
@@ -195,11 +194,29 @@ type Rules = {
 
 ## Setting the rules
 
-- Only the server sets `access`. It ignores `ext.access` in a `room_set`
-  request. (Otherwise any user who may edit the room could change its rules.)
-- Who sets the rules, and how, is server policy. Suggested convention: admins,
-  and moderators where the room's `room_set` rule lists them, use the command
-  ([§4.1](../PROTOCOL.md#41-command)) `/room ext <key> [<json value>]`, such as
+```jsonc
+// -> an admin makes the room read-only
+{
+  "method": "room_set", "id": "c81", "params": {
+    "room_id": "news",
+    "ext": {"access": {"rules": {"write": {"roles": ["admin"]}, "reactions": {"roles": ["*"]}}}}
+  }
+}
+// <-
+{"id": "c81", "result": {"room_id": "news"}}
+```
+
+- Clients change the rules with `room_set`
+  ([§4.2.4](../PROTOCOL.md#424-creating-and-editing)), as any other `ext` key
+  ([§4.13](../PROTOCOL.md#413-ext)). `ext.access` holds the complete new value.
+  So clients can offer their own controls for the rules, on any server with
+  the extension.
+- Who may change `access` is server policy. Suggested convention: admins, and
+  moderators where the room's `room_set` rule lists them. The server refuses
+  the change from other users as `denied`. (Otherwise any user who may edit
+  the room could change its rules.)
+- A server MAY also offer a command ([§4.1](../PROTOCOL.md#41-command)).
+  Suggested convention: `/room ext <key> [<json value>]`, such as
   `/room ext access {"rules": …}`. Without a value, it shows the current one.
 - The server refuses a change to `access` that has a kind it does not
   support, such as a field rule. (Otherwise clients would expect refusals that
