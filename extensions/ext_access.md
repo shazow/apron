@@ -20,11 +20,11 @@ admins post and everyone can react.
         "latest_log_id": "1724803600000", "history_log_id": "1724800000000",
         "ext": {"access": {
           "rules": {
-            "default": {"roles": ["admin"], "user_ids": ["alice"]},
+            "write": {"roles": ["admin"], "user_ids": ["alice"]},
             "reactions": {"roles": ["*"]}
           },
-          "inherit": {
-            "default": {"roles": ["admin"], "user_ids": ["alice"]},
+          "child_rules": {
+            "write": {"roles": ["admin"], "user_ids": ["alice"]},
             "message": {"roles": ["*"]},
             "reactions": {"roles": ["*"]}
           }
@@ -42,7 +42,7 @@ admins post and everyone can react.
 ```ts
 class Access {                  // room.ext.access
   rules?: Rules = {};           // who may see and write in this room
-  inherit?: Rules;              // the rules that new threads get; absent: a copy of rules
+  child_rules?: Rules;          // the rules that new threads get; absent: a copy of rules
   follow_parent?: boolean = false;  // on a thread: whether it gets changes to the parent's rules for new threads (Threads)
 }
 
@@ -53,7 +53,7 @@ type Rules = {
     | "reactions"               // changes to the user's reactions (§4.7)
     | "room_set"                // edits to the room (§4.2.4), and starting a thread
     | `${"message" | "room_set"}.${string}`  // one field of a write, such as "room_set.title"
-    | "default"                 // each write without a rule of its own; absent: every user matches
+    | "write"                   // each write without a rule of its own; absent: every user matches
   ]?: {                         // a rule: a user matches if either list matches
     roles?: string[] = [];      // roles (§3.3.4); "*" matches every user
     user_ids?: string[] = [];
@@ -66,13 +66,14 @@ type Rules = {
 - A field rule's key is the kind, a dot, and the path of a client field of the
   request, such as `room_set.title` or `message.body.embeds`.
 - The rule for a write is the room's most specific rule for it: the rule for
-  the field, then the rule for its kind, then `default`. Without any of them,
+  the field, then the rule for its kind, then `write`. Without any of them,
   every user matches.
 - A more specific rule replaces the less specific ones, and does not add to
   them.
 - A write that sets several fields needs a match for each of them. Otherwise
   the server refuses all of it.
-- `default` covers only writes. It does not cover `read`.
+- `write` does not cover `read`. A `write` rule alone leaves a room visible to
+  everyone, so a room that only moderators may see needs a `read` rule.
 - When the server refuses a write because the user does not match the rule,
   the error is `denied`. Its `data.ext.access.kind` is the kind of the write.
 - `"*"` in `roles` also matches users without roles. Servers MUST NOT use
@@ -129,8 +130,8 @@ type Rules = {
   "room_id": "projects", "log_id": "1724803600000", "title": "Projects",
   "latest_log_id": "1724803600000", "history_log_id": "1724800000000",
   "ext": {"access": {
-    "rules": {"default": {"roles": ["admin"]}},
-    "inherit": {"default": {"roles": ["*"]}}
+    "rules": {"write": {"roles": ["admin"]}},
+    "child_rules": {"write": {"roles": ["*"]}}
   }}
 }
 // a thread that Bob started in it
@@ -138,13 +139,13 @@ type Rules = {
   "room_id": "1724803700000", "log_id": "1724803700000",
   "parent_room_id": "projects", "title": "Garden",
   "latest_log_id": "1724803700001", "history_log_id": "1724803700000",
-  "ext": {"access": {"rules": {"default": {"roles": ["*"]}}, "follow_parent": true}}
+  "ext": {"access": {"rules": {"write": {"roles": ["*"]}}, "follow_parent": true}}
 }
 ```
 
-- A new thread gets a copy of its parent's `inherit` as its `rules`. If
-  `inherit` is absent, it gets a copy of its parent's `rules` instead.
-- An empty `inherit` is not absent: new threads then have no rules.
+- A new thread gets a copy of its parent's `child_rules` as its `rules`. If
+  `child_rules` is absent, it gets a copy of its parent's `rules` instead.
+- An empty `child_rules` is not absent: new threads then have no rules.
 - Starting a thread is a `room_set`
   ([§4.2.4](../PROTOCOL.md#424-creating-and-editing)) in the new thread. The
   server checks it against the `rules` that the thread would get.
@@ -190,13 +191,13 @@ Each example is the `ext.access` of a room. The last one is of a thread.
 ```jsonc
 // read-only: everyone reacts, and only admins post, start threads, and edit the room
 "access": {
-  "rules": {"default": {"roles": ["admin"]}, "reactions": {"roles": ["*"]}}
+  "rules": {"write": {"roles": ["admin"]}, "reactions": {"roles": ["*"]}}
 }
 
 // selected posters: admins and Alice post, only admins edit the room and start threads, and everyone reacts
 "access": {
   "rules": {
-    "default": {"roles": ["admin"]},
+    "write": {"roles": ["admin"]},
     "message": {"roles": ["admin"], "user_ids": ["alice"]},
     "reactions": {"roles": ["*"]}
   }
@@ -204,9 +205,9 @@ Each example is the `ext.access` of a room. The last one is of a thread.
 
 // announcements with open discussion: only admins post and start threads, everyone reacts, and everyone replies in threads
 "access": {
-  "rules": {"default": {"roles": ["admin"]}, "reactions": {"roles": ["*"]}},
-  "inherit": {
-    "default": {"roles": ["admin"]},
+  "rules": {"write": {"roles": ["admin"]}, "reactions": {"roles": ["*"]}},
+  "child_rules": {
+    "write": {"roles": ["admin"]},
     "message": {"roles": ["*"]},
     "reactions": {"roles": ["*"]}
   }
@@ -214,13 +215,13 @@ Each example is the `ext.access` of a room. The last one is of a thread.
 
 // threads only: only admins write in the room, and everyone starts threads and writes in them
 "access": {
-  "rules": {"default": {"roles": ["admin"]}},
-  "inherit": {"default": {"roles": ["*"]}}
+  "rules": {"write": {"roles": ["admin"]}},
+  "child_rules": {"write": {"roles": ["*"]}}
 }
 
 // locked: only admins write, and new threads get a copy of these rules
 "access": {
-  "rules": {"default": {"roles": ["admin"]}}
+  "rules": {"write": {"roles": ["admin"]}}
 }
 
 // hidden: only admins, moderators, and Alice see the room and join it, and each of them may write
@@ -231,7 +232,7 @@ Each example is the `ext.access` of a room. The last one is of a thread.
 // read-only, where moderators can also change the title
 "access": {
   "rules": {
-    "default": {"roles": ["admin"]},
+    "write": {"roles": ["admin"]},
     "room_set.title": {"roles": ["admin", "moderator"]},
     "reactions": {"roles": ["*"]}
   }
@@ -240,7 +241,7 @@ Each example is the `ext.access` of a room. The last one is of a thread.
 // one open thread in a locked room, after an admin changes the thread's rules: everyone posts and reacts in it
 "access": {
   "rules": {
-    "default": {"roles": ["admin"]},
+    "write": {"roles": ["admin"]},
     "message": {"roles": ["*"]},
     "reactions": {"roles": ["*"]}
   }
