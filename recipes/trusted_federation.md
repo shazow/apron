@@ -27,7 +27,7 @@ users.
    server makes an invite, and the other uses it: `/remote invite` in A's
    room and `/remote connect` on B, or `/remote accept` on B and
    `/remote connect` in A's room. B makes a mirror room for A's room.
-2. Either server connects to the other, and B signs in to A as the link
+2. Either server connects to the other, and B is A's client as the link
    ([link connections](#link-connections)). B
    [reads A's room](#reading-the-room), and writes each record into the
    mirror room, as a copy. Carol's message on A becomes a message in B's
@@ -38,9 +38,7 @@ users.
    reaches B like any other record of the room, and B answers its user.
 4. Either server can stay connected, or close the connection when the room
    is quiet. Whichever server then has something to send connects
-   ([who connects](#who-connects)). So a server that sleeps, such as a
-   Cloudflare Durable Object, or one that the other cannot reach, lets the
-   other connect.
+   ([who connects](#who-connects)).
 5. A is the authority for the room: its order, its threads, and its
    [moderation](#moderation). B decides which of its users are in the mirror
    room.
@@ -75,7 +73,7 @@ rooms' records come from another network.
 
 The **mirror** shows a shared room to its own users. The mirror:
 
-- signs in to the owner as its link, also on a connection that the owner
+- is the owner's client as its link, on a connection that either server
   opened, and [reads the room](#reading-the-room);
 - writes each record of the room into its **mirror room**, as a **copy**, with
   the IDs mapped to its own ([Mapping](#mapping));
@@ -97,7 +95,7 @@ room, and sends that network's writes through the link.
 - In trusted federation, the link is an account on the owner, a **link
   account**, which the owner binds to the mirror's address. Both servers keep
   the link's `token` ([§3.2.1](../PROTOCOL.md#321-bearer-tokens)), and the
-  mirror signs in as the link with it.
+  server that connects signs in with it.
 - A bridge inside a server is a link without an account or a connection. The
   rules for a link's token, invites, and connections do not apply to it.
 - The owner keeps one link for each mirror server. One connection of the link
@@ -140,10 +138,7 @@ room, and sends that network's writes through the link.
      admin of A runs `/remote connect` with B's invite in the room to share,
      or puts the invite in A's configuration, and A connects to B.
 2. The server that connected signs in with the invite's `token` and its own
-   address ([link connections](#link-connections)). The server that made the
-   invite binds the link to that address. A joins its link for B to the room,
-   and makes the link first if it has none. After this first connection,
-   either server can connect ([who connects](#who-connects)).
+   address ([link connections](#link-connections)).
 3. B reads A's room record ([§4.2.1](../PROTOCOL.md#421-listing)), and makes a
    mirror room for it, with A's title and description. With B's own invite,
    B does this for each room that the link has joined, with the admin who
@@ -275,8 +270,6 @@ behind NAT cannot be reached.
 - The server that wanted a connection retries one that fails or closes.
 - When both servers connect at once, the mirror keeps the connection that
   the owner opened, and closes its own.
-- A mirror that does not stay connected also reads now and then, in case the
-  owner could not connect.
 
 ## Reliability
 
@@ -556,32 +549,30 @@ class Remote {                  // user.ext.remote, message.ext.remote, room.ext
 
 ### Link connections
 
-Either server can open a link's connection ([who connects](#who-connects)).
-Whichever did, the owner acts as the Apron server on it: it sends `server`,
-answers requests, and sends the records of the rooms that the link has
-joined. The mirror acts as its client: it signs in as the link, reads the
-room, and sends act-as requests.
+Whichever server opened a link's connection, the owner acts as the Apron
+server on it: it sends `server`, answers requests, and sends the records of
+the rooms that the link has joined. The mirror acts as the link's client: it
+reads the room, and sends act-as requests.
 
-- In every `auth` on a link's connection, the server that signs in gives its
-  own address in `ext.remote.server`.
-- When the mirror connects, it signs in with the link's token, as any client
-  does.
-- When the owner connects, it signs in to the mirror first, and the roles
-  then swap:
+- The server that connects signs in with the link's token, and gives its own
+  address in the `auth`'s `ext.remote.server`. The other server does not
+  sign in.
+- When the owner connects, the roles swap after its sign-in:
   1. The mirror sends its `server` frame, as to any client.
-  2. The owner signs in with the link's token.
-  3. The mirror answers with `you`, the link as the mirror knows it: a user
-     whose `ext.remote.server` is the owner's address. The token is one that
-     the mirror keeps for an owner, so the mirror then sends nothing, and
+  2. The owner signs in.
+  3. The mirror answers with `you`, the owner as the mirror knows it:
+     `user_id` and `name` the owner's host and port, and `ext.remote.server`
+     its address. The mirror needs no account for the owner. The token is one
+     that the mirror keeps for an owner, so the mirror then sends nothing, and
      waits.
-  4. The owner sends its own `server` frame. The mirror signs in with the
-     same token, as when it connects.
-- After the swap, the connection is the same as one that the mirror opened.
-  The second sign-in costs one round trip, and makes this so. TLS proves the
-  address of the server that accepted the connection, and the token proves
-  the server that connected.
-- The handshake before the swap is this extension's own. After it, the core
-  rules on who sends `server` and where a client sends a token
+  4. The owner sends its own `server` frame. From then on, the connection is
+     signed in as the link, and the mirror reads as on a connection that it
+     opened.
+- One sign-in is enough. The token proves the owner, which connected, and
+  TLS proves the mirror, which accepted. The owner knows which link the
+  connection is for, because it connected with that link's token.
+- The handshake up to the swap is this extension's own. After it, the
+  connection is signed in as the link, and the core rules
   ([§3.1](../PROTOCOL.md#31-server-frame),
   [§3.2.1](../PROTOCOL.md#321-bearer-tokens)) apply with the roles as
   swapped.
@@ -592,14 +583,12 @@ room, and sends act-as requests.
 {"method": "server", "params": {"apron": 11, "capabilities": ["rooms", "history", "ext:remote"], "auth": ["token"]}}
 // owner to mirror
 {"method": "auth", "id": "a1", "params": {"scheme": "token", "token": "lnk_Qm7x…", "ext": {"remote": {"server": "wss://a.example/ws"}}}}
-// mirror to owner: the link as b.example knows it; the mirror then waits
-{"id": "a1", "result": {"you": {"user_id": "link-a", "name": "a.example", "ext": {"remote": {"server": "wss://a.example/ws"}}}}}
-// owner to mirror: the roles swap
+// mirror to owner: the owner as b.example knows it; the mirror then waits
+{"id": "a1", "result": {"you": {"user_id": "a.example", "name": "a.example", "ext": {"remote": {"server": "wss://a.example/ws"}}}}}
+// owner to mirror: the roles swap, and the connection is signed in as the link
 {"method": "server", "params": {"apron": 11, "capabilities": ["rooms", "history", "ext:remote"], "auth": ["token"]}}
-// mirror to owner: the same token
-{"method": "auth", "id": "b1", "params": {"scheme": "token", "token": "lnk_Qm7x…", "ext": {"remote": {"server": "wss://b.example/ws"}}}}
-// owner to mirror: the link as a.example knows it
-{"id": "b1", "result": {"you": {"user_id": "link-b", "name": "b.example", "ext": {"remote": {"server": "wss://b.example/ws"}}}}}
+// mirror to owner: it reads from its place, as on a connection that it opened
+{"method": "history", "id": "b1", "params": {"after": "1724803600001"}}
 ```
 
 ### Acting as remote users
