@@ -56,8 +56,8 @@ posts to Slack instead of a mirror room.
    ([setting up](trusted_federation.md#setting-up)), and the Slack channel
    takes the place of the mirror room.
 2. The bridge [reads the room](trusted_federation.md#reading-the-room)
-   through its link, and posts each record to Slack. A
-   [wake-up](trusted_federation.md#wake-ups) call starts it when the room
+   through its link, and posts each record to Slack. The Apron server
+   [connects](trusted_federation.md#who-connects) to the bridge when the room
    changes, so it can run serverless.
 3. A Slack user's message is an
    [act-as request](trusted_federation.md#act-as-through-a-link) through the
@@ -186,9 +186,9 @@ Decisions:
 Smaller gaps in Apron:
 
 - **Full webhook calls for links.** A
-  [link's webhook](trusted_federation.md#link-webhooks) calls are thin: they
-  only knock. A call with the records would save the bridge a connection
-  when it only posts to Slack.
+  [link's webhook](trusted_federation.md#appendix-link-webhooks) calls are
+  thin: they only knock. A call with the records would save the bridge a
+  connection when it only posts to Slack.
 - **Avatars.** A link's `me` sends only `name`. With an `https` URL for the
   avatar, ghosts on both sides would have images.
 - **Thread anchors.** Slack threads start at a message, and Apron threads

@@ -19,8 +19,8 @@ general notes apply to every recipe.
     platform go in bullets under their step, such as "Apple:" and "Android:".
   - A recipe that translates protocol objects MAY add `## Mapping`, a table
     with one row for each kind of object.
-  - `## Limits` comes last. It lists what the recipe cannot do, and what it
-    leaves to others, such as a platform.
+  - `## Limits` comes last, before any appendices. It lists what the recipe
+    cannot do, and what it leaves to others, such as a platform.
   - Recipes give advice, and state no rules. They use no capitalized key
     words.
   - A recipe that needs a change to the wire MAY carry it as a draft

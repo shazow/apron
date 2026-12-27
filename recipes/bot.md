@@ -164,8 +164,9 @@ A webhook bot:
      or `left`. So the bot can greet a room once, as [issue #139] asks.
    - The default `mode` is `full`. A `thin` call carries only the rooms
      with new records, for an account that reads them itself, as a
-     [federation link](trusted_federation.md#draft-extension-extremote)
-     does. The account reads `history` for each room in `rooms`, which also
+     federation link's webhook does
+     ([trusted federation](trusted_federation.md#appendix-link-webhooks)).
+     The account reads `history` for each room in `rooms`, which also
      reaches public rooms that it has not joined.
    - Registering again with the same `url` keeps the `endpoint_id`, and
      returns the current `state`. So the bot can register each time that it
