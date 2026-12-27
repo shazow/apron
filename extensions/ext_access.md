@@ -75,9 +75,11 @@ type Rules = {
     | "message.body.embeds"
     | "message.reply_to"
     | "message.ext"
+    | `message.ext.${string}`   // one key of ext, such as "message.ext.irc"
     | "room_set.title"
     | "room_set.description"
     | "room_set.ext"
+    | `room_set.ext.${string}`  // one key of ext, such as "room_set.ext.irc"
   ]?: {                         // a user matches if either list matches
     roles?: string[] = [];      // "*" matches every user
     user_ids?: string[] = [];
@@ -94,7 +96,8 @@ type Rules = {
   everyone, so a room that only moderators may see needs a `read` rule.
 - When the server refuses a write because the user does not match the rule,
   the error is `denied`. Its `data.ext.access.kind` is the kind of the write,
-  and its `message` says who may make it, for people.
+  or the key of the field rule that refused it, such as `room_set.title`. Its
+  `message` says who may make the write, for people.
 - `"*"` in `roles` also matches users without roles. Servers MUST NOT use
   `"*"` in `user_ids`, or assign it as a role.
 - A move ([§4.4](../PROTOCOL.md#44-edit)) needs a match for `message` in both
@@ -148,8 +151,9 @@ type Rules = {
   new threads into the thread.
 - The server refuses a change that sets both a thread's `rules` and
   `follow_parent: true`, unless those `rules` are the parent's current rules
-  for new threads. The error says to leave out `follow_parent` to set the
-  thread's own rules, or to leave out `rules` to follow the parent.
+  for new threads, as `invalid_params`. The error says to leave out
+  `follow_parent` to set the thread's own rules, or to leave out `rules` to
+  follow the parent.
 - Clients MAY show whether a thread follows its parent.
 
 ## Reading
@@ -184,11 +188,17 @@ type Rules = {
 ## Field rules
 
 - A server MAY support field rules. A field rule's key is the kind, a dot, and
-  the path of a client field of the request. A later version can add field
+  the path of a client field of the request. Under `ext`, the path can name
+  one key ([§4.13](../PROTOCOL.md#413-ext)). A later version can add field
   rules.
-- The rule for a write that sets a field is the field's rule. Without one, it
-  is the rule for the kind, then `write`.
-- A field's rule replaces the less specific rules, and does not add to them.
+- A write sets a field when it changes the field's value. A save resends every
+  field ([§4.4](../PROTOCOL.md#44-edit)), so a rule for one field does not stop
+  edits to the others.
+- The rule for a write that sets a field is the room's most specific rule for
+  it, such as `room_set.ext.irc`, then `room_set.ext`, then `room_set`, then
+  `write`.
+- A more specific rule replaces the less specific ones, and does not add to
+  them.
 - A write that sets several fields needs a match for each of them. Otherwise
   the server refuses all of it.
 
@@ -219,16 +229,17 @@ type Rules = {
   Suggested convention: `/room ext <key> [<json value>]`, such as
   `/room ext access {"rules": …}`. Without a value, it shows the current one.
 - The server refuses a change to `access` that has a kind it does not
-  support, such as a field rule. (Otherwise clients would expect refusals that
-  do not happen.)
+  support, such as a field rule, as `invalid_params`. (Otherwise clients would
+  expect refusals that do not happen.)
 - The server lists the role of its operators, such as `admin`
   ([§3.3.4](../PROTOCOL.md#334-roles)), in every rule that does not list
   `"*"`. (Otherwise operators could lock themselves out.)
 - When a user's `user_id` changes ([§3.3.3](../PROTOCOL.md#333-changes)), the
   server updates the rules that list it.
-- Suggested convention: only admins and moderators change keys other than
-  `access` in the `ext` of an existing room, even where the rules let other
-  users edit the room. (Other extensions can keep settings there.)
+- Suggested convention: where no field rule covers it, only admins and
+  moderators change a key other than `access` in the `ext` of an existing
+  room, even where the rules let other users edit the room. (Other extensions
+  can keep settings there.)
 
 ## Clients
 
@@ -292,6 +303,11 @@ complete. The last one is of a thread.
     "room_set.title": {"roles": ["admin", "moderator"]},
     "reactions": {"roles": ["*"]}
   }
+}
+
+// open, except that only admins and the IRC bridge change the room's IRC settings (a field rule for one ext key)
+"access": {
+  "rules": {"room_set.ext.irc": {"roles": ["admin"], "user_ids": ["irc_bridge"]}}
 }
 
 // one open thread in a locked room, after an admin changes the thread's rules: everyone posts and reacts in it
