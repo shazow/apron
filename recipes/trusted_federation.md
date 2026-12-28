@@ -227,7 +227,7 @@ lists the request for each kind of write.
 | Edits, moves, and deletes | A new snapshot from the owner is a new snapshot of the copy, from the copy's author only ([attribution](#attribution)). A mirror user's save is a `message` request through the link ([§4.4](../PROTOCOL.md#44-edit)). A move out of the shared rooms deletes the copy. |
 | Reactions | The owner's reactions record replaces the sets of the users that it carries ([§4.7](../PROTOCOL.md#47-reactions)). A mirror that refuses keys it does not know, such as custom emoji, leaves out only those keys. A mirror user's reaction is a `reactions` request through the link. |
 | Memberships | The mirror copies the owner's membership records. When a user of the mirror joins or leaves the mirror room, the mirror sends a `room_join` or `room_leave` through the link. When it makes the mirror room, the mirror joins the owner's members to it as remote users, from the owner's member list ([§4.2.1](../PROTOCOL.md#421-listing)). It then copies each membership record from `history`, also after a close, except those of links and of its own users' remote users. So an owner's removal of a mirror user is not copied: the user stays in the mirror room, and its next write gets `removed`. A member list that the owner cut short only adds members: the mirror cannot tell who left from it. So both servers list the same people, admins included, apart from links and such removals, and show the same joins and leaves. A mirror with limits on accounts or private rooms can seed fewer members, such as those who wrote recently. |
-| Profiles | The mirror updates its remote users from the owner's records and `user` notifications ([§3.3.3](../PROTOCOL.md#333-changes)). It sends a `me` request with the user's `name` through the link for its own users: when it first sends for a user, and after each change, on the next connection if it is closed. Avatars are not sent. The result's `you` gives the user's ID on the owner. `roles` stay each server's own. |
+| Profiles | The mirror updates its remote users from the owner's records and `user` notifications ([§3.3.3](../PROTOCOL.md#333-changes)). Each act-as request for one of its own users carries the user's current name in `ext.remote.name` ([acting as remote users](#acting-as-remote-users)). The mirror keeps no record of the names that it sent: an owner can forget a remote user at any time. Avatars are not sent. The mirror can still send a `me` request, such as to learn the user's ID on the owner from the result's `you`. `roles` stay each server's own. |
 | Rooms | The mirror room's `title` and `description` start as the owner's, and are then the mirror's own. Its `private` is set when the mirror makes it. When the owner's room later becomes private, a public mirror room stops mirroring. When it becomes public, a private mirror room stays private. |
 | Threads | The mirror makes a thread of the mirror room for each thread that the link has joined, and writes its records there. Each later record of the owner's thread sets the mirror thread's `title` and `description`. Only the mirror room keeps its own. The mirror takes a new thread's first members from the thread's record in a `room_update` `joined`, which carries `members`. It does so also when an earlier `updated` record already made the mirror thread, because the creator joined before the link did. For the threads that exist when the mirror makes the mirror room, it takes them from the member list ([§4.2.1](../PROTOCOL.md#421-listing)). A mirror user's new thread, or save of a thread's `title`, is a `room_set` request through the link, without `private`. Threads of threads are mirrored like threads; a mirror without them leaves them out. |
 | System notices | Never copied. `~server` and `~room` speak for one server ([Appendix A.1](../PROTOCOL.md#a1-system-identities-and-scoped-notices)). |
@@ -366,7 +366,7 @@ rules for a link's token, invites, and connections do not apply to it.
   "method": "message", "id": "bob:c19", "params": {
     "room_id": "ops",
     "body": {"text": "The deploy is done."},
-    "ext": {"remote": {"user_id": "bob"}}
+    "ext": {"remote": {"user_id": "bob", "name": "Bob"}}
   }
 }
 // <- to the room, the link included: the message, from Bob's remote user
@@ -392,6 +392,7 @@ class Remote {                  // user.ext.remote, message.ext.remote, room.ext
   server?: string;              // the address (§1) of the server or network the user, or the original, is from
   via?: string;                 // the address of the link that wrote it here, when it is not server
   user_id?: string;             // the user on server; absent on a link
+  name?: string;                // in a link's request only: the user's current name
   room_id?: string;             // on a copy or a mirror room: its room where it was copied from
   message_id?: string;          // on a copy: its ID where it was copied from
   at?: string;                  // on a copy: the original's time, as a log_id (§2.1)
@@ -410,7 +411,8 @@ class Remote {                  // user.ext.remote, message.ext.remote, room.ext
   link, current and recorded, so that a mirror can tell them apart in any
   record. This includes the `new` of a `user` notification
   ([§3.3.3](../PROTOCOL.md#333-changes)), also when only the name changed. A
-  link's `remote` carries only `server`.
+  link's `remote` carries only `server`. A user object's `remote` never
+  carries `name`: the object has its own.
 - The server sets `remote` on the messages of remote users, and on copies:
   messages that it writes for messages on the remote server.
 - A message's `remote` carries `user_id` when its author is a remote user of
@@ -604,6 +606,15 @@ reads the room, and sends act-as requests.
 - The server makes the remote user if it does not exist. It sets
   `remote.server` to the link's server, or, for a relayed user, to the
   user's own server, with `via` the link's address.
+- A link's request with `ext.remote.user_id` can also carry
+  `ext.remote.name`, the user's current name as the remote server has it.
+  When it differs from the remote user's `name`, the server first takes it
+  as that user's `name`, as a `me` with that `name` would
+  ([§3.3.2](../PROTOCOL.md#332-profile)), and announces the change
+  ([§3.3.3](../PROTOCOL.md#333-changes)). A remote user that the request
+  makes gets that name. Without `ext.remote.name`, the remote user's `name`
+  stays as it is.
+- In a `me` request, `name` wins over `ext.remote.name`.
 - `reactions`, `room_join`, and `room_leave` take `ext` for this, as `me`,
   `message`, and `room_set` do ([§4.13](../PROTOCOL.md#413-ext)).
 - These requests follow the rules for that user. For example, only the remote
