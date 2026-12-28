@@ -231,7 +231,8 @@ lists the request for each kind of write.
 - An owner can forget remote users ([Profiles](#mapping)). So the mirror
   compares the owner's members of each shared room with its own users there,
   on each connection or now and then, and sends a `room_join` for each user
-  whom the owner lacks.
+  whom the owner lacks. After a `removed` error, it sends none for that user
+  until the user joins the mirror room again.
 
 ## Mapping
 
@@ -475,12 +476,13 @@ class Remote {                  // user.ext.remote, message.ext.remote, room.ext
 - The part of a remote user's `user_id` before `@` holds only the
   characters that Appendix A.3 allows in an ID, at most 256 bytes. The
   server derives it from `remote.user_id`, which keeps the user's exact ID
-  and identifies the user. The same exact ID always maps to the same
-  `user_id` on a server, also after the server forgot the user. When two
-  exact IDs map to the same part, the server tells them apart with a stable
-  suffix, such as `foo_bar-aahtrx`. Such IDs are IRC's `foo[bar` and
-  `foo_bar`, or IDs that differ only in case on a server whose `user_id`s
-  ignore case.
+  and identifies the user. An exact ID that already fits keeps its form,
+  such as IRC's `foo_bar`. Every other exact ID gets a stable suffix, such
+  as `foo_bar-aahtrx` for IRC's `foo[bar`. So the same exact ID always maps
+  to the same `user_id` on a server, also after the server forgot the user.
+  The one exception is two fitting IDs that differ only in case, on a server
+  whose `user_id`s ignore case: the second one that the server sees gets the
+  suffix.
 - A bridge identifies a user by an ID that the network authenticates, such
   as an IRC account rather than a nick, so that no one becomes another by
   taking their name.
@@ -585,15 +587,18 @@ owner does.
   address in the `auth`'s `ext.remote.server`. The other server does not
   sign in.
 - A mirror sends its address also to an owner that bound the link when it
-  made the invite ([links](#links)). It checks that the result's
-  `you.ext.remote.server`, the address that the link is bound to, is its own.
+  made the invite ([links](#links)). Such an owner can refuse an `auth`
+  whose `ext.remote.server` is another address.
 - A token that the owner no longer takes is `denied`
   ([§3.2.1](../PROTOCOL.md#321-bearer-tokens)). An owner whose `server` frame
   does not offer the `token` scheme can answer `unsupported` instead
   ([§3.2](../PROTOCOL.md#32-authentication)).
-- The mirror takes any error of its sign-in as a refusal, except
-  `retry_after` and `internal_error`. It then stops its mirror rooms, and
-  keeps their copies, until a new invite.
+- The mirror checks that the result's `you.ext.remote.server`, the address
+  that the link is bound to, is its own. It takes any other address as a
+  refusal, and any error of its sign-in too, except `retry_after` and
+  `internal_error`.
+- After a refusal, the mirror stops its mirror rooms, and keeps their
+  copies. It does not try the token again until a new invite.
 - In the variant where the owner connects, the roles swap after its sign-in:
   1. The mirror sends its `server` frame, as to any client.
   2. The owner signs in.
