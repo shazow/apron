@@ -231,8 +231,8 @@ lists the request for each kind of write.
 - An owner can forget remote users ([Profiles](#mapping)). So the mirror
   compares the owner's members of each shared room with its own users there,
   on each connection or now and then, and sends a `room_join` for each user
-  whom the owner lacks. After a `removed` error, it sends none for that user
-  until the user joins the mirror room again.
+  whom the owner lacks. After a `removed` error, it can stop sending them for
+  that user until the user joins the mirror room again.
 
 ## Mapping
 
