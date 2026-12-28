@@ -60,6 +60,10 @@ the core works with any other.
 | Binding | The owner binds the link to the mirror's address when it makes the invite, to an address that its admin gives, or at the first sign-in, to the address that the mirror sends ([links](#links)). An owner can offer either, or both. A mirror always sends its address, so it works with both. |
 | Variants | The owner connects to the mirror, with an invite that the mirror made ([who connects](#who-connects)). The owner wakes a sleeping mirror with webhook calls ([link webhooks](#appendix-link-webhooks)). |
 
+[trusted_federation.json](trusted_federation.json) holds test vectors for the
+rules that both servers compute alike, such as remote users' `user_id`s.
+Where it and this recipe disagree, the recipe wins.
+
 ## Roles
 
 ### The owner role
@@ -476,9 +480,12 @@ class Remote {                  // user.ext.remote, message.ext.remote, room.ext
 - The part of a remote user's `user_id` before `@` holds only the
   characters that Appendix A.3 allows in an ID, at most 256 bytes. The
   server derives it from `remote.user_id`, which keeps the user's exact ID
-  and identifies the user. An exact ID that already fits keeps its form,
-  such as IRC's `foo_bar`. Every other exact ID gets a stable suffix, such
-  as `foo_bar-aahtrx` for IRC's `foo[bar`. So the same exact ID always maps
+  and identifies the user. The server refuses an exact ID that starts with
+  `~`, the form of a system identity
+  ([Appendix A.1](../PROTOCOL.md#a1-system-identities-and-scoped-notices)).
+  An exact ID that already fits keeps its form, such as IRC's `foo_bar`.
+  Every other exact ID gets a stable suffix, such as `foo_bar-aahtrx` for
+  IRC's `foo[bar`. So the same exact ID always maps
   to the same `user_id` on a server, also after the server forgot the user.
   The one exception is two fitting IDs that differ only in case, on a server
   whose `user_id`s ignore case: the second one that the server sees gets the
