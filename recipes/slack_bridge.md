@@ -56,9 +56,10 @@ posts to Slack instead of a mirror room.
    ([setting up](trusted_federation.md#setting-up)), and the Slack channel
    takes the place of the mirror room.
 2. The bridge [reads the room](trusted_federation.md#reading-the-room)
-   through its link, and posts each record to Slack. The Apron server
-   [connects](trusted_federation.md#who-connects) to the bridge when the room
-   changes, so it can run serverless.
+   through its link, and posts each record to Slack. The Apron server wakes
+   the bridge with
+   [webhook calls](trusted_federation.md#appendix-link-webhooks) when the
+   room changes, so the bridge can run serverless.
 3. A Slack user's message is an
    [act-as request](trusted_federation.md#act-as-through-a-link) through the
    link, from a remote user such as `U0BOB@bridge.example`. Its request `id`
