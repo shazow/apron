@@ -609,12 +609,17 @@ reads the room, and sends act-as requests.
 - A link's request with `ext.remote.user_id` can also carry
   `ext.remote.name`, the user's current name as the remote server has it.
   When it differs from the remote user's `name`, the server first takes it
-  as that user's `name`, as a `me` with that `name` would
-  ([§3.3.2](../PROTOCOL.md#332-profile)), and announces the change
+  as that user's `name`, and announces the change
   ([§3.3.3](../PROTOCOL.md#333-changes)). A remote user that the request
-  makes gets that name. Without `ext.remote.name`, the remote user's `name`
-  stays as it is.
-- In a `me` request, `name` wins over `ext.remote.name`.
+  makes gets that name.
+- `ext.remote.name` never makes a request fail. For a name that it would
+  refuse in a `me` request ([§3.3.2](../PROTOCOL.md#332-profile)), such as
+  one that is too long, the server trims the name or ignores it, and still
+  handles the request.
+- An empty or absent `ext.remote.name` leaves the remote user's `name` as
+  it is.
+- In a `me` request, `name` follows the usual rules, and wins over
+  `ext.remote.name`.
 - `reactions`, `room_join`, and `room_leave` take `ext` for this, as `me`,
   `message`, and `room_set` do ([§4.13](../PROTOCOL.md#413-ext)).
 - These requests follow the rules for that user. For example, only the remote

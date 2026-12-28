@@ -189,8 +189,9 @@ Smaller gaps in Apron:
   [link's webhook](trusted_federation.md#appendix-link-webhooks) calls are
   thin: they only knock. A call with the records would save the bridge a
   connection when it only posts to Slack.
-- **Avatars.** A link's `me` sends only `name`. With an `https` URL for the
-  avatar, ghosts on both sides would have images.
+- **Avatars.** A link sends only a user's name, in `ext.remote.name` on
+  each request. With an `https` URL for the avatar, ghosts on both sides
+  would have images.
 - **Thread anchors.** Slack threads start at a message, and Apron threads
   don't. Suggested convention: a bridged thread's first message has
   `reply_to` set to the root message in the room.
