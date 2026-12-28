@@ -2,11 +2,13 @@
 
 ## Writing recipes
 
-Each file is one recipe. [RECIPES.md](../RECIPES.md) is the index, and its
-general notes apply to every recipe.
+Each Markdown file is one recipe. [RECIPES.md](../RECIPES.md) is the index,
+and its general notes apply to every recipe.
 
 - Name the file after the topic, with `_` between words, such as
   `trusted_federation.md`.
+- A recipe can have companion files with the same base name, such as test
+  vectors in `trusted_federation.json`.
 - Add the recipe to the index in RECIPES.md: a link, and the recipe's opening
   question. Order the index by how many implementers need each recipe.
 - Follow [../AGENTS.md](../AGENTS.md), "Writing PROTOCOL.md", for sentences,

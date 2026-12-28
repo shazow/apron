@@ -478,9 +478,10 @@ class Remote {                  // user.ext.remote, message.ext.remote, room.ext
   not write a user of the owner's whose `server` is the mirror's own address
   and that has `via`, and leaves out that user's records.
 - The part of a remote user's `user_id` before `@` holds only the
-  characters that Appendix A.3 allows in an ID, at most 256 bytes. The
-  server derives it from `remote.user_id`, which keeps the user's exact ID
-  and identifies the user. The server refuses an exact ID that starts with
+  characters that Appendix A.3 allows in an ID, except `@`, at most 256
+  bytes. The server derives it from `remote.user_id`, which keeps the user's
+  exact ID and identifies the user. The server refuses an exact ID that is
+  empty, is longer than 256 bytes, has a control character, or starts with
   `~`, the form of a system identity
   ([Appendix A.1](../PROTOCOL.md#a1-system-identities-and-scoped-notices)).
   An exact ID that already fits keeps its form, such as IRC's `foo_bar`.
