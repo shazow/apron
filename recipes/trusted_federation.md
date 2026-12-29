@@ -666,7 +666,7 @@ owner does.
 - `reactions`, `room_join`, and `room_leave` take `ext` for this, as `me`,
   `message`, and `room_set` do ([§4.13](../PROTOCOL.md#413-ext)).
 - These requests follow the rules for that user. For example, only the remote
-  user who sent a message can save it ([§4.4](../PROTOCOL.md#44-edit)),
+  user who sent a message can edit it ([§4.4](../PROTOCOL.md#44-edit)),
   unless [`ext:editors`](../extensions/ext_editors.md) shares its editing.
 - A link acts only in rooms that it has joined, threads included, so never
   in a thread that not every member of its room can see. The error for any
