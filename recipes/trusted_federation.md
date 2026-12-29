@@ -313,8 +313,8 @@ that it opened. A server behind NAT cannot be reached.
   when the mirror sent the request that made it, such as a new message, an
   edit, a restore, or a move. The mirror leaves out any other, so that an
   owner cannot write as the mirror's users.
-- No other case needs its own rule. The owner lets only a message's author
-  save it, and lets moderators only delete it
+- No other case needs its own rule. The owner lets only the author save a
+  mirror user's message, and lets moderators only delete it
   ([acting as remote users](#acting-as-remote-users)). So a real edit,
   restore, or move of a mirror user's message starts on the mirror, and comes
   back as the record of a request that it sent.
@@ -666,7 +666,8 @@ owner does.
 - `reactions`, `room_join`, and `room_leave` take `ext` for this, as `me`,
   `message`, and `room_set` do ([§4.13](../PROTOCOL.md#413-ext)).
 - These requests follow the rules for that user. For example, only the remote
-  user who sent a message can save it ([§4.4](../PROTOCOL.md#44-edit)).
+  user who sent a message can save it ([§4.4](../PROTOCOL.md#44-edit)),
+  unless [`ext:editors`](../extensions/ext_editors.md) shares its editing.
 - A link acts only in rooms that it has joined, threads included, so never
   in a thread that not every member of its room can see. The error for any
   other room that the link can see, `denied`, carries
