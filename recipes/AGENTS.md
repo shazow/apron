@@ -2,11 +2,13 @@
 
 ## Writing recipes
 
-Each file is one recipe. [RECIPES.md](../RECIPES.md) is the index, and its
-general notes apply to every recipe.
+Each Markdown file is one recipe. [RECIPES.md](../RECIPES.md) is the index,
+and its general notes apply to every recipe.
 
 - Name the file after the topic, with `_` between words, such as
   `trusted_federation.md`.
+- A recipe can have companion files with the same base name, such as test
+  vectors in `trusted_federation.json`.
 - Add the recipe to the index in RECIPES.md: a link, and the recipe's opening
   question. Order the index by how many implementers need each recipe.
 - Follow [../AGENTS.md](../AGENTS.md), "Writing PROTOCOL.md", for sentences,
@@ -19,8 +21,8 @@ general notes apply to every recipe.
     platform go in bullets under their step, such as "Apple:" and "Android:".
   - A recipe that translates protocol objects MAY add `## Mapping`, a table
     with one row for each kind of object.
-  - `## Limits` comes last. It lists what the recipe cannot do, and what it
-    leaves to others, such as a platform.
+  - `## Limits` comes last, before any appendices. It lists what the recipe
+    cannot do, and what it leaves to others, such as a platform.
   - Recipes give advice, and state no rules. They use no capitalized key
     words.
   - A recipe that needs a change to the wire MAY carry it as a draft

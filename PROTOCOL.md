@@ -3207,9 +3207,9 @@ server.
 - Link tokens travel in the URL fragment ([§4.11.2](#4112-temporary-tokens)).
   Browsers do not send fragments in request lines or `Referer` headers, so
   tokens stay out of server logs.
-- Only servers write links with a token, and never as `apron:` links
-  ([A.4](#a4-links)). So a client does not share a token when the user shares
-  a place, and an app that claims the scheme gets no token.
+- Only servers write links with a token, and never as `apron:` links for
+  people to open ([A.4](#a4-links)). So a client does not share a token when
+  the user shares a place, and an app that claims the scheme gets no token.
 - A link carries the `state` of its proposal
   ([§4.11.2](#4112-temporary-tokens)). Without it, a client could follow someone
   else's link into that person's account (login cross-site request forgery).
@@ -3513,8 +3513,9 @@ apron:?server=wss://chat.example/ws&room=general&message=1724803200042
 - Clients only connect to `server`, and never open it as a web page or in
   another app.
 - Only servers write links with `token`.
-- Servers never write a link with `token` in the `apron:` form (any app can
-  claim the scheme).
+- Servers never write a link with `token` in the `apron:` form for people to
+  open (any app can claim the scheme). A link for a server's command or
+  configuration MAY use it.
 - A link without `server` in content from a server, such as `apron:?room=ops`
   in `body.text`, refers to that server.
 - Interactive clients ask the user before they connect to a server that the
