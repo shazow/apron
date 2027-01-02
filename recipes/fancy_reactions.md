@@ -6,18 +6,20 @@ in [PROTOCOL.md](../PROTOCOL.md#47-reactions), and on
 [draft additions](#draft-additions-to-extsuggest_reactions) to
 [`ext:suggest_reactions`](../extensions/ext_suggest_reactions.md).
 
-**Can reactions carry polls, votes, and buttons, and still work in clients
-that only know emoji?** Yes. Every choice is an emoji reaction, and the
-message, or its room, says what each emoji means. Clients that know a style
-show it natively, such as a poll as one bar per option. Other clients show
-the emoji as reactions, and their users can still take part.
+**Can reactions carry polls, votes, buttons, and free answers, and still
+work in clients that only know emoji?** Yes. Every choice is an emoji
+reaction, and the message, or its room, says what each emoji means. A free
+answer is a reply. Clients that know a style show it natively, such as a poll
+as one bar per option. Other clients show the emoji as reactions, and their
+users can still take part.
 
 ## How it works
 
 1. The sender attaches suggestions to a message, with a style, such as
    `"poll"` ([draft additions](#draft-additions-to-extsuggest_reactions)).
    Each suggestion is an emoji, with the option that it stands for. A room
-   can hold default suggestions for its messages.
+   can hold default suggestions for its messages. A message can instead ask
+   for replies, as [write-in options](#freeform-answers).
 2. Clients that know the style show it, such as a poll's bars. Other clients
    show the suggested emoji as reactions.
 3. A user chooses an option. The client sends one `reactions` request
@@ -182,6 +184,97 @@ A room default gives every message in the room votes:
 - A message with suggestions of its own, such as a poll, shows those in
   place of the room's.
 
+## Freeform answers
+
+A suggestion can ask for a number, such as a rating. The entry carries the
+answer as `value`:
+
+```jsonc
+// <- Alice asks for ratings
+{
+  "method": "message", "params": {
+    "message_id": "1724803800000", "log_id": "1724803800000", "room_id": "general",
+    "from": {"user_id": "alice", "name": "Alice"},
+    "body": {"text": "How was the offsite?"},
+    "ext": {"suggest_reactions": {
+      "reactions": [
+        {"emoji": "⭐", "option": "rating", "label": "Rate 1–5", "input": "number", "min": 1, "max": 5}
+      ]
+    }}
+  }
+}
+// -> Bob rates it 4
+{"method": "reactions", "id": "c52", "params": {"message_id": "1724803800000", "reactions": [{"emoji": "⭐", "option": "rating", "value": 4}]}}
+// <- (broadcast)
+{
+  "method": "reactions", "params": {
+    "log_id": "1724803800150", "message_id": "1724803800000", "room_id": "general",
+    "reactions": [{"from": {"user_id": "bob", "name": "Bob"}, "emoji": "⭐", "option": "rating", "value": 4}]
+  }
+}
+// <-
+{"id": "c52", "result": {}}
+```
+
+- The entry is still identified by its user and emoji, so each user has one
+  answer.
+- Sending the entry again with a new `value` changes the answer. The change
+  is logged, and the entry keeps its place.
+- Clients that know `input: "number"` show a summary, such as the average
+  or a histogram.
+- Other clients show ⭐ with its count. A ⭐ from their users counts as an
+  answer without a value.
+
+A write-in question takes its answers as replies
+([§3.5.4](../PROTOCOL.md#354-references)), such as names for a new room:
+
+```jsonc
+// <- Alice's question. It has no preset options.
+{
+  "method": "message", "params": {
+    "message_id": "1724803900000", "log_id": "1724803900000", "room_id": "general",
+    "from": {"user_id": "alice", "name": "Alice"},
+    "body": {"text": "What should we call the new room? Reply with a name, and 👍 the one you like."},
+    "ext": {"suggest_reactions": {"style": "poll", "input": "reply", "vote": "👍", "max": 1}}
+  }
+}
+// <- (broadcast) Bob's write-in, an ordinary reply
+{
+  "method": "message", "params": {
+    "message_id": "1724803900040", "log_id": "1724803900040", "room_id": "general",
+    "from": {"user_id": "bob", "name": "Bob"},
+    "reply_to": {"message_id": "1724803900000"},
+    "body": {"text": "Foo"}
+  }
+}
+// -> Carol votes for Bob's write-in
+{"method": "reactions", "id": "c61", "params": {"message_id": "1724803900040", "reactions": [{"emoji": "👍"}]}}
+```
+
+- Each reply to the question is a write-in option.
+- A vote is a reaction with the `vote` emoji on a reply.
+- Clients that know `input: "reply"` show a text box under the question.
+  Submitting it posts a reply.
+- They show each reply as an option, with its `vote` count as a bar, sorted
+  by that count.
+- Tapping an option reacts with the `vote` emoji on that reply.
+- Other clients take part in full. Their users read the replies, reply with
+  their own name, and react with 👍 on the one that they like.
+- Write-ins are messages. Their authors edit and delete them, and moderation
+  applies as to any message. Every client shows them.
+- With `max: 1`, choosing an option also removes the user's `vote` reaction
+  from the other replies. Each reply is its own message, so this takes one
+  request for each reply.
+- If a user holds more `vote` reactions anyway, clients count only the
+  user's latest one among the replies, by the order in which the user began
+  holding them.
+- Without `vote`, the question asks for a single response. The replies are
+  the answers, and clients that know `input: "reply"` show the text box.
+
+Text as an entry's `value`, with identical values grouped as votes, was left
+out: other clients could not see or add the names, and nobody could moderate
+them.
+
 ## The planned reactions revision
 
 This recipe assumes a planned revision of
@@ -209,16 +302,18 @@ These additions to
 draft: they can still change, and they move into that extension once they
 have proved themselves. The sections above show them in whole examples.
 
-Adds styles, a limit on choices, closing, room defaults, and informed
-choices to suggested reactions.
+Adds styles, a limit on choices, closing, room defaults, informed choices,
+and answers to suggested reactions.
 
 ```ts
 class SuggestReactions {                 // message.ext.suggest_reactions, room.ext.suggest_reactions
-  reactions: Suggestion[];               // the suggested entries, in the order to show them
+  reactions?: Suggestion[];              // the suggested entries, in the order to show them
   style?: "buttons" | "poll" | "vote";   // how clients that know it show the suggestions
   scope?: "all" | "mentioned" = "all";   // who is offered them, as today
   max?: number;                          // the most options that one user's choice counts
   closed?: boolean = false;              // the options are no longer offered
+  input?: "reply";                       // replies to the message are its answers or write-in options
+  vote?: string;                         // the emoji that votes for a reply
 }
 
 class Suggestion {
@@ -226,6 +321,9 @@ class Suggestion {
   option?: string;                       // a short ID that the sender chooses, such as "accept" or "tacos"
   label?: string;                        // short plain text
   score?: number;                        // for style "vote"
+  input?: "number";                      // what the option asks for beyond the reaction
+  min?: number;                          // the lowest value, for input "number"
+  max?: number;                          // the highest value, for input "number"
 }
 ```
 
@@ -265,6 +363,19 @@ Informed choice:
 - `option` also keeps a choice's meaning if the sender later edits the
   suggestions.
 
+Answers:
+
+- An entry can carry `value`, a number, when its suggestion has
+  `input: "number"`.
+- `min` and `max` are inclusive.
+- A `value` outside `min`..`max` counts as if the entry had no value.
+- A `value` on an entry whose suggestion does not have `input: "number"`
+  counts as if the entry had no value.
+- The replies to a message are the messages whose `reply_to` refers to it.
+- With `input: "reply"` and `vote`, clients show the replies as options,
+  counted by their `vote` reactions.
+- `max` applies to `vote` reactions across the replies.
+
 ## Open questions
 
 1. **The §4.7 revision.** How is the break gated? During a transition, one
@@ -276,15 +387,17 @@ Informed choice:
    could refuse an entry as `denied`.
 3. **`ext:text_reactions`.** Does it retire in favor of buttons backed by
    emoji?
-4. **Names:** the style values, `option`, and `score`.
+4. **Names:** the style values, `option`, `score`, `input`, `value`, and
+   `vote`.
 5. **Room defaults.** Should a room's suggestions and a message's own merge,
    instead of the message's replacing the room's?
 6. **Two kinds of `reactions`.** The field holds suggestions in
    `suggest_reactions`, and entries with `from` in a reactions record. Should
    one of them have a distinct name?
 7. **Kind fields.** Which fields of an entry are its kind, such as `emoji`,
-   and which change it, such as `option` and `removed`? Clients need to tell
-   them apart to skip an entry whose kind field they don't know.
+   and which change it, such as `option`, `value`, and `removed`? Clients
+   need to tell them apart to skip an entry whose kind field they don't
+   know.
 8. **Where `option` lives.** Servers store entries and can drop unknown
    keys, but `ext:suggest_reactions` is for clients only. Does `option`
    become a core field of the revision, or go under `ext`?
@@ -295,10 +408,36 @@ Informed choice:
     as informed?
 11. **Entries after closing.** Do entries added after `closed: true`, such
     as from clients that don't know it, count in the shown totals?
+12. **Other kinds of `value`.** Does `value` take types beyond numbers, such
+    as a date or a choice from a list?
+13. **Where `value` lives.** As with `option`, does `value` become a core
+    field of the revision, or go under `ext`?
+14. **Name clashes.** `max` has three meanings: the most options, the most
+    `vote` reactions across the replies, and the highest value in
+    `Suggestion`. `input` is in two objects, with different values. `vote`
+    is both a field and a style value. Which of them need distinct names?
+15. **Preset and write-in options.** How do preset options, the suggested
+    emoji on the question, and write-in replies combine in one poll?
+16. **Whole numbers and one bound.** Is a `value` always a whole number?
+    What range applies when only `min` or only `max` is given?
+17. **Threads for write-ins.** Replies can be spread through a busy room.
+    The protocol cannot list a message's replies, so a client loads history
+    to find them. Replies in other rooms can also refer to the question.
+    Should a write-in question start a
+    [thread](../PROTOCOL.md#424-creating-and-editing) for its replies?
+18. **Switching write-in votes.** With `max: 1`, switching a vote takes one
+    request for each reply, so the switch is not atomic. Other clients can
+    briefly see two votes.
+19. **Other fields on a write-in question.** What do `scope`, `closed`, room
+    defaults, and `option` mean for a write-in question? Does `closed` stop
+    the text box? Do replies that aren't answers, such as "great idea",
+    count as write-ins?
 
 ## Limits
 
 - **Votes are not anonymous.** Every entry carries its `from`.
+- A `value` is public, as every entry is.
+- Free text is never a reaction's value. It goes in a reply.
 - A client that does not know `max` can hold more options than `max`.
   Clients agree only to count the latest ones.
 - `closed` and `scope` are advice to clients.

@@ -21,8 +21,8 @@ Each recipe has its own file in [recipes/](recipes/):
   share rooms?
 - [Bots](recipes/bot.md): How can a bot run on Apron?
 - [Fancy reactions](recipes/fancy_reactions.md) (work in progress): Can
-  reactions carry polls, votes, and buttons, and still work in clients that
-  only know emoji?
+  reactions carry polls, votes, buttons, and free answers, and still work in
+  clients that only know emoji?
 - [Slack bridge](recipes/slack_bridge.md) (work in progress): Can an Apron
   room and a Slack channel be one conversation, with each person as
   themselves on both sides?
