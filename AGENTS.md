@@ -100,7 +100,8 @@ fixtures, or implementations from it.
   this before the HISTORY.md step, so that its fresh agent judges the final
   diff.
 - If a change touches the wire, even one called editorial, add it to HISTORY.md
-  in the same PR by following the prompt at the top of that file. If you can
+  in the same PR by following the prompt at the top of that file. A breaking
+  change also gets a migration guide in [migrations/](migrations/AGENTS.md). If you can
   start a subagent, give the task to a fresh one: pass it the prompt,
   `git diff origin/main -- PROTOCOL.md`, and the PR's description, but not your
   own summary, then review what it writes. A fresh reader judges the change by

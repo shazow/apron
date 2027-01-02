@@ -43,7 +43,7 @@ The Apron protocol is optimized for making correct clients and servers as easy a
 ## Specification
 
 - [PROTOCOL.md](PROTOCOL.md): the authoritative Apron Chat Protocol definition.
-- [HISTORY.md](HISTORY.md): changes by protocol version.
+- [HISTORY.md](HISTORY.md): changes by protocol version, with a migration guide in [`migrations/`](migrations/) for each breaking change.
 - [RECIPES.md](RECIPES.md): how to build common things on Apron, such as trusted federation, without changing the protocol, each in [`recipes/`](recipes/).
 - [EXTENSIONS.md](EXTENSIONS.md): an index of extensions in common use, each defined in [`extensions/`](extensions/).
 - [`schema/apron.schema.json`](schema/apron.schema.json): an informative JSON Schema of the frames, for validation and editor completion.
