@@ -41,9 +41,14 @@ and unrelated changes apart. An entry has these parts:
   stop when the registration expires". When a server can keep the previous
   version working, say so in general terms, such as "without backward
   compatibility on the server", and leave implementation settings out. Leave
-  the details to PROTOCOL.md.
+  the details to PROTOCOL.md, and, in `### Breaking`, to the migration guide.
 - Links to the one or two most relevant sections, then to the PRs:
   `[§4.10.1](PROTOCOL.md#4101-passkey-page) ([#115](https://github.com/shazow/apron/pull/115))`.
+  In `### Breaking`, a link to the entry's migration guide comes first:
+  `[Migration](migrations/v11-push_triggers.md), [§4.9.2](PROTOCOL.md#492-triggers) ([#143](https://github.com/shazow/apron/pull/143))`.
+  Write the guide in the same PR, as
+  [migrations/AGENTS.md](migrations/AGENTS.md) says. It holds what clients
+  and servers change, and how each side can stay compatible with the other.
   The current version links to PROTOCOL.md. An older version links to
   PROTOCOL.md at its tag, so that section numbers match:
   `https://github.com/shazow/apron/blob/protocol-v9/PROTOCOL.md#4115-external`.
@@ -69,7 +74,8 @@ commit messages, which can describe plans that changed: for v9,
 what is wrong.
 
 A new version starts with the annotated tag `protocol-vN` on the last commit of
-the previous version N, and that version's links move to the tag. The new
+the previous version N, and that version's links move to the tag, in this file
+and in its migration guides. The new
 version gets a level-2 heading `vN (YYYY-MM-DD)` above the others, and
 PROTOCOL.md's front matter (`version`, `updated`) matches it.
 -->
