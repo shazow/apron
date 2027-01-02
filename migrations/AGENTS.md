@@ -2,7 +2,7 @@
 
 ## Writing migration guides
 
-Each Markdown file is the migration guide for one breaking change in
+Each Markdown file is a migration guide for breaking changes in
 [HISTORY.md](../HISTORY.md). It tells implementers of the previous version
 what to change, and how to keep working with the other side while it
 catches up.
@@ -10,9 +10,6 @@ catches up.
 - Name the file `v<N>-<short_title>.md`: the version that makes the
   change, `-`, then its subject with `_` between words, such as
   `v11-push_triggers.md`.
-- Write one guide for each `### Breaking` entry in HISTORY.md, and link the
-  entry to it. Entries that one migration covers, such as a retired kind
-  and its replacement, can share a guide.
 - Follow [../AGENTS.md](../AGENTS.md), "Writing PROTOCOL.md", for sentences,
   examples, and links. These rules add to it:
   - The heading is the version and the HISTORY.md headline, such as
