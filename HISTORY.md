@@ -45,7 +45,7 @@ and unrelated changes apart. An entry has these parts:
 - Links to the one or two most relevant sections, then to the PRs:
   `[§4.10.1](PROTOCOL.md#4101-passkey-page) ([#115](https://github.com/shazow/apron/pull/115))`.
   In `### Breaking`, a link to the entry's migration guide comes first:
-  `[Migration](migrations/v11-push-triggers.md), [§4.9.2](PROTOCOL.md#492-triggers) ([#143](https://github.com/shazow/apron/pull/143))`.
+  `[Migration](migrations/v11-push_triggers.md), [§4.9.2](PROTOCOL.md#492-triggers) ([#143](https://github.com/shazow/apron/pull/143))`.
   Write the guide in the same PR, as
   [migrations/AGENTS.md](migrations/AGENTS.md) says. It holds what clients
   and servers change, and how each side can stay compatible with the other.

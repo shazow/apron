@@ -7,9 +7,9 @@ Each Markdown file is the migration guide for one breaking change in
 what to change, and how to keep working with the other side while it
 catches up.
 
-- Name the file `v<N>-<short-title>.md`, after the version that makes the
-  change and its subject, with `-` between words, such as
-  `v11-push-triggers.md`.
+- Name the file `v<N>-<short_title>.md`: the version that makes the
+  change, `-`, then its subject with `_` between words, such as
+  `v11-push_triggers.md`.
 - Write one guide for each `### Breaking` entry in HISTORY.md, and link the
   entry to it. Entries that one migration covers, such as a retired kind
   and its replacement, can share a guide.
